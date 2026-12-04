@@ -17,6 +17,7 @@
  */
 package com.health.openscale.ui.screen.statistics
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,10 +37,12 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,7 +51,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -256,40 +258,41 @@ fun StatisticCard(
     val statMaxLabel        = stringResource(R.string.statistics_label_max)
     val statAvgLabel        = stringResource(R.string.statistics_label_average)
 
+    val scheme = MaterialTheme.colorScheme
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = scheme.surface),
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, scheme.outlineVariant),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            // Icon + Name  /  Min·Max·Avg
-            Row(
-                modifier          = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier          = Modifier.weight(1f),
-                ) {
-                    val iconMeasurementType = remember(measurementType.icon) { measurementType.icon }
-                    RoundMeasurementIcon(
-                        icon           = iconMeasurementType.resource,
-                        backgroundTint = Color(measurementType.color),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text  = measurementType.getDisplayName(LocalContext.current),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("$statMinLabel: ${fmt(statistics.minValue)}", style = MaterialTheme.typography.bodySmall)
-                    Text("$statMaxLabel: ${fmt(statistics.maxValue)}", style = MaterialTheme.typography.bodySmall)
-                    Text("$statAvgLabel: ${fmt(statistics.averageValue)}", style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                RoundMeasurementIcon(
+                    icon = measurementType.icon.resource,
+                    size = 22.dp,
+                    backgroundTint = scheme.primaryContainer,
+                    iconTint = scheme.primary,
+                )
+                Text(measurementType.getDisplayName(LocalContext.current), style = MaterialTheme.typography.titleLarge)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    statMinLabel to statistics.minValue,
+                    statAvgLabel to statistics.averageValue,
+                    statMaxLabel to statistics.maxValue,
+                ).forEach { (label, value) ->
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.small,
+                        color = scheme.surfaceContainerLow,
+                    ) {
+                        Column(Modifier.padding(horizontal = 9.dp, vertical = 8.dp)) {
+                            Text(label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                            Text(fmt(value), style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
                 }
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
 
             // Embedded chart — hits the screenFlow cache, no extra pipeline
             MeasurementChart(

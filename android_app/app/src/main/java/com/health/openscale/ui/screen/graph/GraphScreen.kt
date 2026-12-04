@@ -17,6 +17,7 @@
  */
 package com.health.openscale.ui.screen.graph
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -265,35 +266,42 @@ fun GraphScreen(
                             Text(stringResource(R.string.no_data_available))
                         }
                     } else {
-                        // MeasurementChart internally calls screenFlow(GRAPH_CONTEXT, useSmoothing=true)
-                        // which hits the ViewModel cache — no second pipeline is created.
-                        MeasurementChart(
-                            modifier          = Modifier.fillMaxSize(),
-                            sharedViewModel   = sharedViewModel,
-                            screenContextName = SettingsPreferenceKeys.GRAPH_SCREEN_CONTEXT,
-                            showFilterControls = true,
-                            showPeriodChart   = true,
-                            showFilterTitle   = true,
-                            onPointSelected   = { selectedTs ->
-                                val result = sharedViewModel.findClosestMeasurement(
-                                    selectedTs,
-                                    allMeasurementsWithValues,
-                                ) ?: return@MeasurementChart
+                        Surface(
+                            modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            // MeasurementChart internally calls screenFlow(GRAPH_CONTEXT, useSmoothing=true)
+                            // which hits the ViewModel cache — no second pipeline is created.
+                            MeasurementChart(
+                                modifier          = Modifier.fillMaxSize(),
+                                sharedViewModel   = sharedViewModel,
+                                screenContextName = SettingsPreferenceKeys.GRAPH_SCREEN_CONTEXT,
+                                showFilterControls = true,
+                                showPeriodChart   = true,
+                                showFilterTitle   = true,
+                                onPointSelected   = { selectedTs ->
+                                    val result = sharedViewModel.findClosestMeasurement(
+                                        selectedTs,
+                                        allMeasurementsWithValues,
+                                    ) ?: return@MeasurementChart
 
-                                val (_, mwv) = result
-                                val id  = mwv.measurement.id
-                                val now = System.currentTimeMillis()
+                                    val (_, mwv) = result
+                                    val id  = mwv.measurement.id
+                                    val now = System.currentTimeMillis()
 
-                                if (lastTapId == id && (now - lastTapAt) <= doubleTapWindowMs) {
-                                    sheetMeasurementId = id
-                                    lastTapId = null
-                                    lastTapAt = 0L
-                                } else {
-                                    lastTapId = id
-                                    lastTapAt = now
-                                }
-                            },
-                        )
+                                    if (lastTapId == id && (now - lastTapAt) <= doubleTapWindowMs) {
+                                        sheetMeasurementId = id
+                                        lastTapId = null
+                                        lastTapAt = 0L
+                                    } else {
+                                        lastTapId = id
+                                        lastTapAt = now
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }

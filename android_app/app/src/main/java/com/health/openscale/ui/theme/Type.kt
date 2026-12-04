@@ -18,5 +18,22 @@
 package com.health.openscale.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 
-val AppTypography = Typography()
+private val defaultType = Typography()
+
+val AppTypography = defaultType.copy(
+    displayLarge = defaultType.displayLarge.copy(
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-2).sp,
+        fontFeatureSettings = "tnum",
+    ),
+    headlineLarge = defaultType.headlineLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-1).sp),
+    headlineMedium = defaultType.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.7).sp),
+    headlineSmall = defaultType.headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
+    titleLarge = defaultType.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+    titleMedium = defaultType.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    labelLarge = defaultType.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+    labelSmall = defaultType.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+)

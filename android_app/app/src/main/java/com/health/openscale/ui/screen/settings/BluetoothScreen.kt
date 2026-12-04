@@ -24,6 +24,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +40,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.BugReport
@@ -57,12 +60,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -135,8 +138,10 @@ fun BluetoothScreen(
     var deviceToSave by remember { mutableStateOf<ScannedDeviceInfo?>(null) }
     var deviceToDebug by remember { mutableStateOf<ScannedDeviceInfo?>(null) }
 
-    LaunchedEffect(Unit) {
+    val screenTitle = stringResource(R.string.settings_item_bluetooth)
+    LaunchedEffect(screenTitle) {
         hasPermissions = hasBtPermissions(context)
+        sharedViewModel.setTopBarTitle(screenTitle)
         sharedViewModel.setTopBarActions(emptyList())
     }
 
@@ -211,9 +216,31 @@ fun BluetoothScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.primaryContainer,
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    Modifier.size(44.dp).background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Bluetooth, null, tint = MaterialTheme.colorScheme.onPrimary)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.redesign_connect_scale), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.redesign_bluetooth_setup), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         val btEnabled = bluetoothViewModel.isBluetoothEnabled()
 
         // Permission / power gates
@@ -651,9 +678,12 @@ fun DeviceCardItem(
 
     var showMenu by remember { mutableStateOf(false) }
 
-    ElevatedCard(
-        onClick = onSavePreferred, // tapping the card still does the "save preferred" flow if supported
-        modifier = Modifier.fillMaxWidth()
+    Surface(
+        onClick = onSavePreferred,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier

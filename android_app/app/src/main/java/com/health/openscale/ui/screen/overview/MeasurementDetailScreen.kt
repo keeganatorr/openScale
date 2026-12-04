@@ -26,6 +26,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,7 +50,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -59,7 +59,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -82,7 +81,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.navigation.NavController
-import androidx.window.core.layout.WindowSizeClass
 import com.health.openscale.R
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
@@ -316,7 +314,7 @@ fun MeasurementDetailScreen(
         actions.add(
             TopBarAction(
                 icon = Icons.Default.Save,
-                contentDescription = resources.getString(R.string.action_save_measurement),
+                contentDescriptionResId = R.string.action_save_measurement,
                 onClick = {
                     val effectiveUserIdForSave = pendingUserId ?: currentUserIdState
 
@@ -445,23 +443,15 @@ fun MeasurementDetailScreen(
     } else {
         // Main content: List of measurement value edit rows.
         Column(modifier = Modifier.padding(16.dp)) {
-            // One column on phones; expanded windows put the fields side by side as tiles
-            // instead of stretching each row across the whole width.
-            val useTiles = currentWindowAdaptiveInfoV2().windowSizeClass
-                .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-            val tileModifier = if (useTiles) {
-                Modifier
-                    .clip(CardDefaults.shape)
-                    .background(CardDefaults.cardColors().containerColor) // same as the overview cards
-                    .heightIn(min = 64.dp) // same height with or without the increment buttons
-                    .padding(horizontal = 12.dp)
-            } else {
-                Modifier
-            }
+            val fieldShape = MaterialTheme.shapes.large
+            val tileModifier = Modifier.clip(fieldShape)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, fieldShape)
+                .background(MaterialTheme.colorScheme.surface)
+                .heightIn(min = 68.dp)
             LazyVerticalGrid(
                 columns               = GridCells.Adaptive(minSize = 360.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement   = Arrangement.spacedBy(if (useTiles) 12.dp else 0.dp),
+                verticalArrangement   = Arrangement.spacedBy(10.dp),
             ) {
                 val activeMeasurementTypes = allMeasurementTypes.filter { it.isEnabled }
 
@@ -811,16 +801,18 @@ fun MeasurementValueEditRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp)
-            .clickable(onClick = onEditClick, enabled = !type.isDerived) // Clicking row triggers edit, disabled for derived
+            .clickable(onClick = onEditClick, enabled = !type.isDerived)
+            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
     ) {
         RoundMeasurementIcon(
             icon = type.icon.resource,
-            backgroundTint = Color(type.color),
+            size = 20.dp,
+            backgroundTint = MaterialTheme.colorScheme.primaryContainer,
+            iconTint = MaterialTheme.colorScheme.primary,
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = type.getDisplayName(context), style = MaterialTheme.typography.bodyLarge)
+            Text(text = type.getDisplayName(context), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val displayText = when (type.inputType) {
                 InputFieldType.FLOAT, InputFieldType.INT -> LocaleUtils.formatValueForDisplay(value, type.unit)
                 InputFieldType.TEXT, InputFieldType.USER, InputFieldType.DATE, InputFieldType.TIME -> value
@@ -829,8 +821,8 @@ fun MeasurementValueEditRow(
             if (displayText != null) {
                 Text(
                     text = displayText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }

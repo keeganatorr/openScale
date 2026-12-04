@@ -22,12 +22,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,6 +62,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
@@ -785,11 +791,43 @@ fun TableScreen(
     val noDataForSelectionMessage      = stringResource(R.string.table_message_no_data_for_selection)
     val dateColumnHeader               = stringResource(R.string.table_header_date)
 
+    var useTable by rememberSaveable { mutableStateOf(false) }
+    val useEntryCards = !useTable && !isDrillDown && !isInSelectionMode
+    fun openRow(row: TableRowDataInternal) {
+        val key = rowKey(row)
+        if (isInSelectionMode) {
+            toggleKey(key)
+        } else if (row.isAggregated) {
+            sharedViewModel.setLastDrillDownPeriodStart(row.periodStartMillis)
+            navController.navigate(Routes.tableDrillDown(row.periodStartMillis!!, row.periodEndMillis!!))
+        } else {
+            navController.navigate(Routes.measurementDetail(row.measurementId, sharedViewModel.selectedUserId.value))
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { tableWidth = with(density) { it.width.toDp() } }
     ) {
+        if (!isDrillDown && !isInSelectionMode && tableData.isNotEmpty()) {
+            SingleChoiceSegmentedButtonRow(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+            ) {
+                SegmentedButton(
+                    selected = !useTable,
+                    onClick = { useTable = false },
+                    shape = SegmentedButtonDefaults.itemShape(0, 2),
+                    label = { Text(stringResource(R.string.redesign_entries)) },
+                )
+                SegmentedButton(
+                    selected = useTable,
+                    onClick = { useTable = true },
+                    shape = SegmentedButtonDefaults.itemShape(1, 2),
+                    label = { Text(stringResource(R.string.redesign_table)) },
+                )
+            }
+        }
         AnimatedVisibility(visible = !isDrillDown && showTypeFilterRow) {
             MeasurementTypeFilterRow(
                 allMeasurementTypesProvider = { allAvailableTypesFromVM },
@@ -850,13 +888,25 @@ fun TableScreen(
                 Box(Modifier.fillMaxSize().padding(16.dp), Alignment.Center) {
                     Text(noDataForSelectionMessage)
                 }
+            useEntryCards -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    state = lazyListState,
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(tableData, key = { "${it.measurementId}_${it.timestamp}" }) { row ->
+                        HistoryEntry(row, displayedTypes, row.measurementId == highlightedItemId, onOpen = { openRow(row) })
+                    }
+                }
+            }
             else -> {
                 // Header row
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(vertical = 8.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(vertical = 10.dp)
                         .height(IntrinsicSize.Min),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -928,23 +978,7 @@ fun TableScreen(
                                             MaterialTheme.colorScheme.surface
                                     }
                                 )
-                                .clickable {
-                                    if (isInSelectionMode) {
-                                        toggleKey(key)
-                                    } else if (rowData.isAggregated) {
-                                        sharedViewModel.setLastDrillDownPeriodStart(rowData.periodStartMillis)
-                                        navController.navigate(
-                                            Routes.tableDrillDown(rowData.periodStartMillis!!, rowData.periodEndMillis!!)
-                                        )
-                                    } else {
-                                        navController.navigate(
-                                            Routes.measurementDetail(
-                                                rowData.measurementId,
-                                                sharedViewModel.selectedUserId.value,
-                                            )
-                                        )
-                                    }
-                                }
+                                .clickable { openRow(rowData) }
                                 .height(IntrinsicSize.Min),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -994,6 +1028,50 @@ fun TableScreen(
     }
 }
 
+@Composable
+private fun HistoryEntry(
+    row: TableRowDataInternal,
+    types: List<MeasurementType>,
+    highlighted: Boolean,
+    onOpen: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val values = types.mapNotNull { type ->
+        row.values[type.id]?.takeIf { it.displayValue.isNotBlank() && it.displayValue != "-" }?.let { type to it }
+    }
+    val main = values.firstOrNull { it.first.key == MeasurementType.WEIGHT } ?: values.firstOrNull()
+    Surface(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = if (highlighted) scheme.primaryContainer else scheme.surface,
+        border = BorderStroke(1.dp, if (highlighted) scheme.primary else scheme.outlineVariant),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(row.formattedTimestamp, style = MaterialTheme.typography.titleMedium)
+                val extra = values.asSequence().filter { it != main }.take(2)
+                    .joinToString("  ·  ") { (type, value) -> "${type.getDisplayName(context)} ${value.displayValue}" }
+                if (extra.isNotEmpty()) {
+                    Text(extra, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (main != null) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(main.second.displayValue, style = MaterialTheme.typography.titleLarge, color = scheme.primary)
+                    Text(main.first.getDisplayName(context), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                }
+            }
+            Icon(Icons.Filled.ChevronRight, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Table cell composables
 // ---------------------------------------------------------------------------
@@ -1027,7 +1105,7 @@ fun TableDataCellInternal(
     val symbolColWidth = 18.dp
 
     Box(
-        modifier         = modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+        modifier         = modifier.padding(horizontal = 8.dp, vertical = 10.dp),
         contentAlignment = if (isDateCell) Alignment.CenterStart else Alignment.TopEnd,
     ) {
         if (isDateCell && fixedText != null) {

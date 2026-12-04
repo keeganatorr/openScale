@@ -230,12 +230,20 @@ class StoreScreenshotTest {
         settle()
     }
 
-    /** Phones reach top-level screens through the drawer, tablets through the navigation rail. */
     private fun open(@StringRes route: Int) {
-        settle()
-        val menu = compose.onAllNodesWithContentDescription(string(R.string.content_desc_open_menu))
-        if (menu.fetchSemanticsNodes().isNotEmpty()) menu.onFirst().performClick()
-        click(route)
+        val section = when (route) {
+            R.string.route_title_overview -> R.string.redesign_today
+            R.string.route_title_table -> R.string.redesign_history
+            R.string.route_title_graph, R.string.route_title_statistics, R.string.route_title_insights ->
+                R.string.redesign_trends
+            else -> route
+        }
+        // Detail pages hide phone tabs. Back out to the main section before switching.
+        repeat(3) {
+            if (!exists(section)) pressBack()
+        }
+        click(section)
+        if (section == R.string.redesign_trends) click(route)
     }
 
     private fun pressBack() {

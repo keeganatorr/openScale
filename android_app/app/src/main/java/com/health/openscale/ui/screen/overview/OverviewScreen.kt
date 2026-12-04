@@ -126,7 +126,6 @@ import com.health.openscale.ui.components.LinearGauge
 import com.health.openscale.ui.components.MeasurementImageThumbnail
 import com.health.openscale.ui.components.RoundMeasurementIcon
 import com.health.openscale.ui.navigation.Routes
-import com.health.openscale.ui.screen.components.ChartSplitterHandle
 import com.health.openscale.ui.screen.components.MeasurementChart
 import com.health.openscale.ui.screen.components.MeasurementChartTypeFilterRow
 import com.health.openscale.ui.screen.components.UserGoalChip
@@ -138,7 +137,6 @@ import com.health.openscale.ui.screen.dialog.DeleteConfirmationDialog
 import com.health.openscale.ui.screen.dialog.UserGoalDialog
 import com.health.openscale.ui.screen.settings.BluetoothViewModel
 import com.health.openscale.ui.shared.SharedViewModel
-import com.health.openscale.ui.shared.TopBarAction
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
@@ -174,17 +172,8 @@ fun OverviewScreen(
     val scope      = rememberCoroutineScope()
     var highlightedMeasurementId by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    // ── Splitter ──────────────────────────────────────────────────────────────
-    val splitterWeight by remember(SettingsPreferenceKeys.OVERVIEW_SCREEN_CONTEXT, sharedViewModel) {
-        sharedViewModel.observeSplitterWeight(SettingsPreferenceKeys.OVERVIEW_SCREEN_CONTEXT, 0.3f)
-    }.collectAsState(initial = 0.3f)
-    var localSplitterWeight by remember { mutableStateOf(splitterWeight) }
-    // Last non-collapsed weight, restored when the user taps the handle to show the chart again.
-    var lastExpandedWeight by remember { mutableStateOf(splitterWeight.takeIf { it > 0f } ?: 0.3f) }
-    LaunchedEffect(splitterWeight) {
-        localSplitterWeight = splitterWeight
-        if (splitterWeight > 0f) lastExpandedWeight = splitterWeight
-    }
+    val headerCount = if (isDrillDown) 0 else 1
+    var chartExpanded by rememberSaveable { mutableStateOf(false) }
 
     // ── Aggregation ───────────────────────────────────────────────────────────
     val activeAggregationLevel by rememberResolvedAggregationLevel(
@@ -306,7 +295,7 @@ fun OverviewScreen(
 
     // ── Top bar ───────────────────────────────────────────────────────────────
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, selectedUserId, bluetoothAction, timeFilterAction, isDrillDown, aggregatedItems) {
+    DisposableEffect(lifecycleOwner, selectedUserId, bluetoothAction, addMeasurementAction, timeFilterAction, isDrillDown, aggregatedItems) {
         fun updateTopBar() {
             if (isDrillDown) {
                 val fmt = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault())
@@ -315,10 +304,11 @@ fun OverviewScreen(
                 sharedViewModel.setTopBarActions(emptyList())
             } else {
                 sharedViewModel.setTopBarTitle(resources.getString(R.string.route_title_overview))
-                val actions = mutableListOf<TopBarAction>()
-                actions.add(bluetoothAction)
-                actions.add(addMeasurementAction)
-                timeFilterAction?.let { actions.add(it) }
+                val actions = when {
+                    selectedUserId == null -> emptyList()
+                    aggregatedItems.isEmpty() -> listOfNotNull(timeFilterAction)
+                    else -> listOfNotNull(bluetoothAction, addMeasurementAction, timeFilterAction)
+                }
                 sharedViewModel.setTopBarActions(actions)
             }
         }
@@ -330,7 +320,7 @@ fun OverviewScreen(
                 val idx = aggregatedItems.indexOfFirst { it.periodStartMillis == target }
                 if (idx >= 0) {
                     scope.launch {
-                        listState.scrollToItem(idx)
+                        listState.scrollToItem(idx + headerCount)
                         sharedViewModel.setLastDrillDownPeriodStart(null)
                     }
                 }
@@ -349,9 +339,10 @@ fun OverviewScreen(
         }
 
         selectedUserId == null && overviewState !is SharedViewModel.UiState.Loading -> {
-            Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-                NoUserSelectedCard(navController = navController)
-            }
+            DashboardEmpty(
+                hasProfile = false,
+                onPrimary = { navController.navigate(Routes.userDetail(-1)) },
+            )
         }
 
         selectedUserId != null && overviewState !is SharedViewModel.UiState.Loading -> {
@@ -364,10 +355,15 @@ fun OverviewScreen(
                                 Modifier.weight(1f).fillMaxSize(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                NoMeasurementsCard(
-                                    navController  = navController,
-                                    selectedUserId = selectedUserId,
-                                )
+                                if (isDrillDown) {
+                                    NoMeasurementsCard(navController, selectedUserId)
+                                } else {
+                                    DashboardEmpty(
+                                        hasProfile = true,
+                                        onPrimary = addMeasurementAction.onClick,
+                                        onBluetooth = bluetoothAction.onClick,
+                                    )
+                                }
                             }
                         } else {
                             // Scroll to top when the newest item changes
@@ -401,7 +397,7 @@ fun OverviewScreen(
                                                 val itemTs = aggregatedItems[idx]
                                                     .enriched.measurementWithValues.measurement.timestamp
                                                 scope.launch {
-                                                    listState.smartScrollTo(idx)
+                                                    listState.smartScrollTo(idx + headerCount)
                                                     highlightedMeasurementId =
                                                         aggregatedItems[idx].enriched.measurementWithValues.measurement.id
                                                     currentSelectedAggregatedTs = itemTs
@@ -418,7 +414,7 @@ fun OverviewScreen(
                                                 ?.let { (targetIndex, mwv) ->
                                                     val targetId = mwv.measurement.id
                                                     scope.launch {
-                                                        listState.smartScrollTo(targetIndex)
+                                                        listState.smartScrollTo(targetIndex + headerCount)
                                                         highlightedMeasurementId          = targetId
                                                         currentSelectedMeasurementId      = targetId
                                                         delay(600.milliseconds)
@@ -557,10 +553,49 @@ fun OverviewScreen(
                                 LazyColumn(
                                     state                 = listState,
                                     modifier              = listModifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                                    verticalArrangement   = Arrangement.spacedBy(12.dp),
+                                        .fillMaxSize(),
+                                    contentPadding        = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp),
+                                    verticalArrangement   = Arrangement.spacedBy(14.dp),
                                 ) {
+                                    if (!isDrillDown) {
+                                        item(key = "dashboard") {
+                                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                TodaySummary(
+                                                    measurements = aggregatedItems,
+                                                    aggregated = isAggregated,
+                                                    onTrends = { navController.navigate(Routes.GRAPH) },
+                                                )
+                                                goalsSection()
+                                                if (!useSideBySide) {
+                                                    TextButton(onClick = { chartExpanded = !chartExpanded }) {
+                                                        Icon(
+                                                            if (chartExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                                            contentDescription = null,
+                                                        )
+                                                        Text(stringResource(
+                                                            if (chartExpanded) R.string.redesign_collapse_chart else R.string.redesign_interactive_chart
+                                                        ))
+                                                    }
+                                                    if (chartExpanded) {
+                                                        chartContent(Modifier.fillMaxWidth().height(320.dp))
+                                                    }
+                                                }
+                                                Row(
+                                                    Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        stringResource(R.string.redesign_recent_measurements),
+                                                        style = MaterialTheme.typography.titleLarge,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    TextButton(onClick = { navController.navigate(Routes.TABLE) }) {
+                                                        Text(stringResource(R.string.redesign_view_history))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                     itemsIndexed(
                                         items = aggregatedItems,
                                         // Must not depend on isAggregated: that flag comes from the
@@ -646,55 +681,10 @@ fun OverviewScreen(
                                 Row(Modifier.weight(1f).fillMaxWidth()) {
                                     chartContent(Modifier.weight(0.6f).fillMaxHeight())
                                     VerticalDivider()
-                                    Column(Modifier.weight(0.4f).fillMaxHeight()) {
-                                        goalsSection()
-                                        measurementList(Modifier.weight(1f))
-                                    }
+                                    measurementList(Modifier.weight(0.4f).fillMaxHeight())
                                 }
                             } else {
-                                if (!isDrillDown) {
-                                    if (localSplitterWeight > 0f) Box(modifier = Modifier.weight(localSplitterWeight)) {
-                                        chartContent(Modifier.fillMaxWidth())
-                                    }
-
-                                    // Draggable + tappable splitter handle (drag = resize, tap = collapse/show).
-                                    // Top padding lives on the handle (not the chart) so the spacing is
-                                    // kept even when the chart is collapsed and not rendered. The bottom
-                                    // gap comes from the goals/list top padding.
-                                    ChartSplitterHandle(
-                                        modifier  = Modifier.padding(top = 8.dp),
-                                        collapsed = localSplitterWeight <= 0f,
-                                        onDrag = { dy ->
-                                            localSplitterWeight =
-                                                (localSplitterWeight + dy / 2000f).coerceIn(0f, 0.8f)
-                                        },
-                                        onDragEnd = {
-                                            scope.launch {
-                                                sharedViewModel.setSplitterWeight(
-                                                    SettingsPreferenceKeys.OVERVIEW_SCREEN_CONTEXT,
-                                                    localSplitterWeight,
-                                                )
-                                            }
-                                        },
-                                        onToggleCollapse = {
-                                            localSplitterWeight = if (localSplitterWeight > 0f) {
-                                                lastExpandedWeight = localSplitterWeight
-                                                0f
-                                            } else {
-                                                lastExpandedWeight.takeIf { it > 0f } ?: 0.3f
-                                            }
-                                            scope.launch {
-                                                sharedViewModel.setSplitterWeight(
-                                                    SettingsPreferenceKeys.OVERVIEW_SCREEN_CONTEXT,
-                                                    localSplitterWeight,
-                                                )
-                                            }
-                                        },
-                                    )
-
-                                    goalsSection()
-                                }
-                                measurementList(Modifier.weight(if (isDrillDown) 1f else 1f - localSplitterWeight))
+                                measurementList(Modifier.weight(1f))
                             }
                         }
                     }
@@ -827,12 +817,11 @@ fun MeasurementCard(
 
     Card(
         modifier  = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        border    = if (isHighlighted) highlightBorder else null,
-        colors    = if (isHighlighted)
-            CardDefaults.cardColors(containerColor = highlightColor)
-        else
-            CardDefaults.cardColors(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape     = MaterialTheme.shapes.large,
+        border    = if (isHighlighted) highlightBorder else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors    = CardDefaults.cardColors(
+            containerColor = if (isHighlighted) highlightColor else MaterialTheme.colorScheme.surface
+        ),
     ) {
         Column {
             Row(

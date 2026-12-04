@@ -17,169 +17,143 @@
  */
 package com.health.openscale.ui.screen.settings
 
-import androidx.compose.foundation.clickable
+import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.health.openscale.R
 import com.health.openscale.ui.navigation.Routes
 import com.health.openscale.ui.shared.SharedViewModel
 
-/**
- * Represents an item in the main settings screen.
- *
- * @param label The text label displayed for the settings item.
- * @param icon The [ImageVector] to be displayed as an icon for the item.
- * @param route The navigation route associated with this settings item.
- * @param contentDescription Optional content description for the icon, for accessibility.
- */
-data class SettingsItem(
-    val label: String,
+private data class Setting(
+    @StringRes val title: Int,
+    @StringRes val description: Int,
     val icon: ImageVector,
     val route: String,
-    val contentDescription: String? = null
 )
 
-/**
- * Composable function for the main settings screen.
- * It displays a list of settings categories that the user can navigate to.
- *
- * @param navController The [NavController] used for navigating to different settings screens.
- * @param sharedViewModel The [SharedViewModel] used to update shared UI elements like the top bar title.
- * @param settingsViewModel The [SettingsViewModel], passed for consistency but not directly used in this screen's primary logic.
- * @param selectedRoute Route of the category shown in the detail pane, highlighted in the list.
- * @param onOpenItem Opens a category in the detail pane; `null` navigates to its screen instead.
- */
+private val personalize = listOf(
+    Setting(R.string.settings_item_general, R.string.redesign_settings_general_hint, Icons.Filled.Tune, Routes.GENERAL_SETTINGS),
+    Setting(R.string.settings_item_user, R.string.redesign_settings_users_hint, Icons.Filled.Person, Routes.USER_SETTINGS),
+    Setting(R.string.settings_item_measurement_types, R.string.redesign_settings_types_hint, Icons.Filled.Edit, Routes.MEASUREMENT_TYPES),
+    Setting(R.string.settings_item_chart, R.string.redesign_settings_chart_hint, Icons.AutoMirrored.Filled.ShowChart, Routes.CHART_SETTINGS),
+)
+
+private val devicesAndData = listOf(
+    Setting(R.string.settings_item_bluetooth, R.string.redesign_settings_bluetooth_hint, Icons.Filled.Bluetooth, Routes.BLUETOOTH_SETTINGS),
+    Setting(R.string.settings_item_data_management, R.string.redesign_settings_data_hint, Icons.Filled.Storage, Routes.DATA_MANAGEMENT_SETTINGS),
+    Setting(R.string.settings_item_about, R.string.redesign_settings_about_hint, Icons.Filled.Info, Routes.ABOUT_SETTINGS),
+)
+
 @Composable
 fun SettingsScreen(
     navController: NavController,
     sharedViewModel: SharedViewModel,
-    settingsViewModel: SettingsViewModel,
     selectedRoute: String? = null,
-    onOpenItem: ((String) -> Unit)? = null
+    onOpenItem: ((String) -> Unit)? = null,
 ) {
-    // Define strings for titles and content descriptions in the Composable context
-    val generalSettingsLabel = stringResource(R.string.settings_item_general)
-    val userSettingsLabel = stringResource(R.string.settings_item_user)
-    val measurementTypesLabel = stringResource(R.string.settings_item_measurement_types)
-    val bluetoothLabel = stringResource(R.string.settings_item_bluetooth)
-    val chartSettingsLabel = stringResource(R.string.settings_item_chart)
-    val dataManagementLabel = stringResource(R.string.settings_item_data_management)
-    val aboutLabel = stringResource(R.string.settings_item_about)
-
-    val items = listOf(
-        SettingsItem(
-            label = generalSettingsLabel,
-            icon = Icons.Default.Tune,
-            route = Routes.GENERAL_SETTINGS,
-            contentDescription = generalSettingsLabel
-        ),
-        SettingsItem(
-            label = userSettingsLabel,
-            icon = Icons.Default.Person,
-            route = Routes.USER_SETTINGS,
-            contentDescription = userSettingsLabel
-        ),
-        SettingsItem(
-            label = measurementTypesLabel,
-            icon = Icons.Default.Edit,
-            route = Routes.MEASUREMENT_TYPES,
-            contentDescription = measurementTypesLabel
-        ),
-        SettingsItem(
-            label = bluetoothLabel,
-            icon = Icons.Filled.Bluetooth,
-            route = Routes.BLUETOOTH_SETTINGS,
-            contentDescription = bluetoothLabel
-        ),
-        SettingsItem(
-            label = chartSettingsLabel,
-            icon = Icons.AutoMirrored.Filled.ShowChart,
-            route = Routes.CHART_SETTINGS,
-            contentDescription = chartSettingsLabel
-        ),
-        SettingsItem(
-            label = dataManagementLabel,
-            icon = Icons.Filled.Storage,
-            route = Routes.DATA_MANAGEMENT_SETTINGS,
-            contentDescription = dataManagementLabel
-        ),
-        SettingsItem(
-            label = aboutLabel,
-            icon = Icons.Default.Info,
-            route = Routes.ABOUT_SETTINGS,
-            contentDescription = aboutLabel
-        )
-    )
-
-    val settingsScreenTitle = stringResource(R.string.route_title_settings)
-    // As the list beside a detail pane (a category is shown), that category owns the top bar.
+    val title = stringResource(R.string.route_title_settings)
     if (selectedRoute == null) {
-        LaunchedEffect(Unit) {
-            sharedViewModel.setTopBarTitle(settingsScreenTitle)
+        LaunchedEffect(title) {
+            sharedViewModel.setTopBarTitle(title)
             sharedViewModel.setTopBarActions(emptyList())
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(all = 8.dp) // Add some overall padding to the column
-            .verticalScroll(rememberScrollState())
+    val open = onOpenItem ?: { route -> navController.navigate(route) }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = 680.dp).fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-        items.forEach { item ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth() // Make card take full width
-                    .padding(vertical = 8.dp) // Consistent vertical padding
-                    .clickable {
-                        if (onOpenItem != null) onOpenItem(item.route) else navController.navigate(item.route)
+            SettingsSection(R.string.redesign_devices_and_data, devicesAndData, selectedRoute, open)
+            SettingsSection(R.string.redesign_personalize, personalize, selectedRoute, open)
+        }
+    }
+}
+
+@Composable
+private fun SettingsSection(
+    @StringRes heading: Int,
+    items: List<Setting>,
+    selectedRoute: String?,
+    onOpen: (String) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(heading),
+            Modifier.padding(start = 3.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleMedium,
+            color = scheme.onSurfaceVariant,
+        )
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = scheme.surface,
+            border = BorderStroke(1.dp, scheme.outlineVariant),
+        ) {
+            Column {
+                items.forEachIndexed { index, item ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(start = 65.dp, end = 16.dp))
+                    Surface(
+                        onClick = { onOpen(item.route) },
+                        color = if (item.route == selectedRoute) scheme.primaryContainer else scheme.surface,
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier.size(40.dp).background(scheme.surfaceContainerHigh, MaterialTheme.shapes.small),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(item.icon, null, Modifier.size(20.dp), tint = scheme.primary)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(stringResource(item.title), style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(item.description), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = scheme.onSurfaceVariant)
+                        }
                     }
-            ) {
-                ListItem(
-                    colors = if (item.route == selectedRoute) {
-                        ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                    } else {
-                        ListItemDefaults.colors()
-                    },
-                    headlineContent = {
-                        Text(
-                            text = item.label,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    },
-                    leadingContent = {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = item.contentDescription ?: item.label // Fallback CD
-                        )
-                    }
-                )
+                }
             }
         }
     }

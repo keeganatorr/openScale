@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="redesign_today">Today</string>
+    <string name="redesign_trends">Trends</string>
+    <string name="redesign_history">History</string>
+    <string name="redesign_entries">Entries</string>
+    <string name="redesign_table">Table</string>
+    <string name="redesign_latest_weight">Latest weight</string>
+    <string name="redesign_period_weight">Latest period weight</string>
+    <string name="redesign_recent_measurements">Recent measurements</string>
+    <string name="redesign_view_history">View history</string>
+    <string name="redesign_view_trends">View trends</string>
+    <string name="redesign_interactive_chart">Interactive chart</string>
+    <string name="redesign_collapse_chart">Hide interactive chart</string>
+    <string name="redesign_tracking_title">Start tracking</string>
+    <string name="redesign_tracking_description">Create a profile to record weight and body measurements and follow your progress.</string>
+    <string name="redesign_first_measurement">Log your first measurement</string>
+    <string name="redesign_first_measurement_description">Add a reading by hand or connect a Bluetooth scale.</string>
+    <string name="redesign_connect_scale">Connect a scale</string>
+    <string name="redesign_save">Save</string>
+    <string name="redesign_bluetooth_setup">Wake your scale before searching for it.</string>
+    <string name="redesign_personalize">Personalize</string>
+    <string name="redesign_devices_and_data">Devices and data</string>
+    <string name="redesign_settings_general_hint">Appearance, language and display</string>
+    <string name="redesign_settings_users_hint">Profiles, units and goals</string>
+    <string name="redesign_settings_types_hint">Choose the metrics you track</string>
+    <string name="redesign_settings_chart_hint">Ranges, trends and chart display</string>
+    <string name="redesign_settings_bluetooth_hint">Find and manage your scale</string>
+    <string name="redesign_settings_data_hint">Back up, import or export measurements</string>
+    <string name="redesign_settings_about_hint">Version, credits and support</string>
+</resources>

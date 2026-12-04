@@ -17,8 +17,8 @@
  */
 package com.health.openscale.ui.navigation
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,27 +26,27 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,30 +55,25 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +82,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -97,26 +95,23 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.window.core.layout.WindowSizeClass
-import com.health.openscale.BuildConfig
 import com.health.openscale.R
 import com.health.openscale.core.data.IconResource
 import com.health.openscale.core.data.User
 import com.health.openscale.ui.navigation.Routes.getIconForRoute
-import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.screen.dialog.AssistedWeighingDialog
 import com.health.openscale.ui.screen.dialog.BluetoothUserInteractionDialog
 import com.health.openscale.ui.screen.settings.BluetoothViewModel
 import com.health.openscale.ui.screen.settings.SettingsViewModel
-import com.health.openscale.ui.theme.AppBrandBlue
+import com.health.openscale.ui.shared.SharedViewModel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Main composable function that sets up the application's navigation structure.
- * This includes a modal navigation drawer, a top app bar, a snackbar host for displaying
+ * This includes adaptive navigation, a top bar, a snackbar host for displaying
  * messages, and a [NavHost] for handling screen transitions based on defined routes.
  *
  * It observes [SharedViewModel] for shared UI state like the top bar title, actions,
@@ -130,9 +125,7 @@ import kotlin.time.Duration.Companion.milliseconds
 fun AppNavigation(sharedViewModel: SharedViewModel) {
     val resources = LocalResources.current
     val navController = rememberNavController()
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     // Initialize ViewModels that might be needed by screens within this navigation structure
@@ -144,7 +137,6 @@ fun AppNavigation(sharedViewModel: SharedViewModel) {
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
 
-    // Define the main navigation routes that appear in the navigation drawer
     val mainRoutes = listOf(
         Routes.OVERVIEW,
         Routes.GRAPH,
@@ -174,12 +166,8 @@ fun AppNavigation(sharedViewModel: SharedViewModel) {
     val useNavigationRail = currentWindowAdaptiveInfoV2().windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
 
-    LaunchedEffect(useNavigationRail) {
-        if (useNavigationRail) drawerState.snapTo(DrawerValue.Closed)
-    }
-
     // The main destination whose back stack is showing, also on its sub-pages (e.g. Settings
-    // while editing a user), so the drawer/rail can mark it and a second tap can reset it.
+    // while editing a user), so the navigation can keep that section selected.
     // Only the start destination and at most one other main destination are on the back stack.
     val activeMainRoute = remember(currentBackStackEntry) {
         mainRoutes.lastOrNull { route ->
@@ -203,10 +191,6 @@ fun AppNavigation(sharedViewModel: SharedViewModel) {
                 restoreState = true
             }
         }
-    }
-
-    BackHandler(enabled = drawerState.isOpen) {
-        scope.launch { drawerState.close() }
     }
 
     LaunchedEffect(snackbarHostState, sharedViewModel, settingsViewModel, bluetoothViewModel) {
@@ -251,259 +235,204 @@ fun AppNavigation(sharedViewModel: SharedViewModel) {
         sharedViewModel = sharedViewModel
     )
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = !useNavigationRail,
-        drawerContent = {
-            ModalDrawerSheet {
-                // Drawer Header: Displays the app logo and name.
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(topEnd = 24.dp)) // Specific rounding for visual style
-                        .background(AppBrandBlue) // Themed background for the header
-                        .padding(8.dp)
-                        .fillMaxWidth()
+    val activeSection = when (activeMainRoute) {
+        in trendRoutes -> Routes.GRAPH
+        else -> activeMainRoute
+    }
+    val isMain = currentRoute == null || currentRoute in mainRoutes
+    Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (useNavigationRail) {
+            NavigationRail(
+                containerColor = MaterialTheme.colorScheme.surface,
+                header = { ScaleMark(Modifier.padding(top = 12.dp, bottom = 8.dp)) },
+            ) {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // BUILD_TYPE is a per-variant compile-time constant, so the IDE flags the
-                    // branches of the other variants as unreachable — they are needed at runtime.
-                    @Suppress("KotlinConstantConditions")
-                    val launcherIconRes = when (BuildConfig.BUILD_TYPE) {
-                        "beta", "oss" -> R.drawable.ic_launcher_beta_foreground
-                        "debug" -> R.drawable.ic_launcher_dev_foreground
-                        else -> R.drawable.ic_launcher_foreground
-                    }
-
-                    Image(
-                        painter = painterResource(id = launcherIconRes),
-                        contentDescription = stringResource(R.string.app_logo_content_description),
-                        modifier = Modifier.size(64.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(id = R.string.app_name),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp)) // Spacing after the header
-
-                // Drawer Items: Dynamically created for each main route.
-                LazyColumn() {
-                    items(mainRoutes, key = { it }) { route ->
-                        // Add a divider before the "Settings" item for visual separation.
-                        if (route == Routes.SETTINGS) {
-                            HorizontalDivider(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                            )
-                        }
-
-                        val titleText = mainRouteTitle(route)
-
-                        NavigationDrawerItem(
-                            icon = {
-                                Icon(
-                                    imageVector = getIconForRoute(route),
-                                    contentDescription = titleText // Provides accessibility for the icon.
-                                )
-                            },
-                            label = { Text(titleText) },
-                            selected = activeMainRoute == route, // Highlights the item if its section is showing.
-                            onClick = {
-                                navigateToMainRoute(route)
-                                scope.launch { drawerState.close() } // Close the drawer after selection.
-                            },
-                            colors = NavigationDrawerItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(
-                                    alpha = 0.3f
-                                ),
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedContainerColor = Color.Transparent,
-                            )
+                    sections.forEach { section ->
+                        NavigationRailItem(
+                            selected = activeSection == section.route,
+                            onClick = { navigateToMainRoute(section.route) },
+                            icon = { Icon(getIconForRoute(section.route), null) },
+                            label = { Text(stringResource(section.label)) },
                         )
                     }
                 }
             }
+            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
-    ) {
-        Row {
-            if (useNavigationRail) {
-                AppNavigationRail(
-                    mainRoutes = mainRoutes,
-                    activeMainRoute = activeMainRoute,
-                    onNavigate = navigateToMainRoute
-                )
-            }
-            Scaffold(
-                modifier = if (useNavigationRail) {
-                    // Not the top: the top bar still needs the status bar inset. The bottom one is
-                    // covered by the filler below the NavHost.
-                    Modifier.consumeWindowInsets(
-                        NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start + WindowInsetsSides.Bottom)
-                    )
-                } else {
+        Scaffold(
+            modifier = Modifier.weight(1f),
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                if (!useNavigationRail && isMain && !isInContextualSelectionMode) {
+                    AppTabs(activeSection, navigateToMainRoute)
+                }
+            },
+            topBar = {
+                val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+                Column(
                     Modifier
-                },
-                snackbarHost = {
-                    SnackbarHost(hostState = snackbarHostState) { snackbarData ->
-                        // Custom Snackbar appearance defined here.
-                        Snackbar(
-                            modifier = Modifier.padding(8.dp), // Padding around the snackbar.
-                            shape = RoundedCornerShape(8.dp), // Rounded corners for the snackbar.
-                            containerColor = MaterialTheme.colorScheme.inverseSurface,
-                            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Filled.Info,
-                                    contentDescription = stringResource(R.string.app_logo_content_description), // Accessibility.
-                                    tint = LocalContentColor.current // Uses the contentColor from Snackbar.
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(snackbarData.visuals.message)
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background)
+                        .statusBarsPadding()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                            .padding(start = if (isMain) 20.dp else 8.dp, end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!isMain) {
+                            IconButton(onClick = {
+                                if (backDispatcher != null) backDispatcher.onBackPressed()
+                                else navController.popBackStack()
+                            }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.content_desc_back))
                             }
                         }
-                    }
-                },
-                topBar = {
-                    TopAppBar(
-                        title = { Text(
-                            text = topBarTitle,
+                        if (currentRoute == Routes.OVERVIEW && !useNavigationRail) {
+                            ScaleMark()
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        val title = when {
+                            isInContextualSelectionMode -> topBarTitle
+                            currentRoute in trendRoutes -> stringResource(R.string.redesign_trends)
+                            currentRoute == Routes.TABLE -> stringResource(R.string.redesign_history)
+                            currentRoute == Routes.OVERVIEW -> stringResource(R.string.app_name)
+                            else -> topBarTitle
+                        }
+                        Text(
+                            text = title,
+                            modifier = Modifier.weight(1f),
+                            style = if (isMain) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        ) },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            titleContentColor = MaterialTheme.colorScheme.onSurface,
-                            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                            actionIconContentColor = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        navigationIcon = {
-                            if (currentRoute in mainRoutes) {
-                                // Show menu icon for main routes to open the drawer.
-                                if (!useNavigationRail) IconButton(onClick = {
-                                    scope.launch { drawerState.open() }
-                                }) {
-                                    Icon(
-                                        Icons.Default.Menu,
-                                        contentDescription = stringResource(R.string.content_desc_open_menu)
-                                    )
-                                }
-                            } else {
-                                // Show back arrow for non-main (detail or sub-page) routes. Route it
-                                // through the back dispatcher (instead of popBackStack directly) so screens
-                                // can intercept it via BackHandler (e.g. unsaved-changes guard); if nothing
-                                // intercepts, the NavHost handles it as a normal back.
-                                val backDispatcher =
-                                    LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-                                IconButton(onClick = {
-                                    if (backDispatcher != null) backDispatcher.onBackPressed()
-                                    else navController.popBackStack()
-                                }) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = stringResource(R.string.content_desc_back)
-                                    )
-                                }
-                            }
-                        },
-                        actions = {
-                            // Display actions defined in SharedViewModel.
-                            topBarActions.forEach { action ->
-                                val contentDesc = action.contentDescriptionResId?.let { stringResource(id = it) }
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        topBarActions.forEach { action ->
+                            Box {
+                                val description = action.contentDescriptionResId?.let { stringResource(it) }
                                     ?: action.contentDescription
-                                IconButton(onClick = action.onClick) {
-                                    Icon(
-                                        imageVector = action.icon,
-                                        contentDescription = contentDesc,
-                                        tint = action.tint ?: LocalContentColor.current
-                                    )
+                                if (action.contentDescriptionResId == R.string.action_save_measurement) {
+                                    Button(onClick = action.onClick, modifier = Modifier.padding(start = 4.dp)) {
+                                        Text(stringResource(R.string.redesign_save), Modifier.semantics {
+                                            contentDescription = description.orEmpty()
+                                        })
+                                    }
+                                } else {
+                                    IconButton(onClick = action.onClick) {
+                                        Icon(action.icon, description, tint = action.tint ?: LocalContentColor.current)
+                                    }
                                 }
-                                // If the action has associated dropdown content, invoke it here.
-                                // This allows TopAppBar actions to also host DropdownMenus.
                                 action.dropdownContent?.invoke()
                             }
-
-                            // Show user switcher dropdown if on a main route and users exist.
-                            if (!isInContextualSelectionMode && currentRoute in mainRoutes && allUsers.isNotEmpty() && currentRoute != Routes.SETTINGS) {
-                                UserDropdownAsAction(
-                                    users = allUsers,
-                                    selectedUser = selectedUser,
-                                    onUserSelected = { userId ->
-                                        sharedViewModel.selectUser(userId)
-                                        // Consider closing the drawer if open, or other UI updates.
-                                    },
-                                    onManageUsersClicked = {
-                                        navController.navigate(Routes.USER_SETTINGS)
-                                        // Consider closing the drawer if open.
-                                    }
-                                )
-                            }
                         }
-                    )
+                        if (!isInContextualSelectionMode && isMain && allUsers.isNotEmpty() && currentRoute != Routes.SETTINGS) {
+                            UserDropdownAsAction(
+                                users = allUsers,
+                                selectedUser = selectedUser,
+                                onUserSelected = sharedViewModel::selectUser,
+                                onManageUsersClicked = { navController.navigate(Routes.USER_SETTINGS) },
+                            )
+                        }
+                    }
+                    if (currentRoute in trendRoutes) {
+                        TrendTabs(currentRoute, navigateToMainRoute)
+                    }
                 }
-            ) { innerPadding ->
-                AppNavHost(
-                    navController = navController,
-                    innerPadding = innerPadding,
-                    sharedViewModel = sharedViewModel,
-                    settingsViewModel = settingsViewModel,
-                    bluetoothViewModel = bluetoothViewModel
-                )
+            }
+        ) { innerPadding ->
+            AppNavHost(navController, innerPadding, sharedViewModel, settingsViewModel, bluetoothViewModel)
+        }
+    }
+}
+
+private data class Section(val route: String, @StringRes val label: Int)
+
+private val sections = listOf(
+    Section(Routes.OVERVIEW, R.string.redesign_today),
+    Section(Routes.GRAPH, R.string.redesign_trends),
+    Section(Routes.TABLE, R.string.redesign_history),
+    Section(Routes.SETTINGS, R.string.route_title_settings),
+)
+
+private val trendSections = listOf(
+    Section(Routes.GRAPH, R.string.route_title_graph),
+    Section(Routes.STATISTICS, R.string.route_title_statistics),
+    Section(Routes.INSIGHTS, R.string.route_title_insights),
+)
+
+private val trendRoutes = trendSections.map { it.route }
+
+@Composable
+private fun ScaleMark(modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.AutoMirrored.Filled.ShowChart, null, Modifier.size(21.dp), MaterialTheme.colorScheme.onPrimary)
+    }
+}
+
+@Composable
+private fun AppTabs(active: String?, navigate: (String) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.navigationBarsPadding()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 12.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                sections.forEach { section ->
+                    val selected = section.route == active
+                    val accent = MaterialTheme.colorScheme.primary
+                    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                            .selectable(selected, role = Role.Tab, onClick = { navigate(section.route) })
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Box(
+                            Modifier.size(width = 48.dp, height = 28.dp)
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                                    CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(getIconForRoute(section.route), null, Modifier.size(20.dp), if (selected) accent else muted)
+                        }
+                        Text(
+                            stringResource(section.label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) accent else muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun mainRouteTitle(route: String): String {
-    val titleResId = Routes.getTitleResourceId(route)
-    return if (titleResId != Routes.NO_TITLE_RESOURCE_ID) {
-        stringResource(id = titleResId)
-    } else {
-        route // Fallback to the raw route string if no title resource ID is defined.
-    }
-}
-
-/**
- * Navigation rail with the same destinations as the modal drawer, used from medium window
- * width on. Scrolls vertically so all items stay reachable on short windows (phone landscape).
- */
-@Composable
-private fun AppNavigationRail(
-    mainRoutes: List<String>,
-    activeMainRoute: String?,
-    onNavigate: (String) -> Unit
-) {
-    NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            mainRoutes.forEach { route ->
-                if (route == Routes.SETTINGS) {
-                    HorizontalDivider(modifier = Modifier.width(48.dp).padding(vertical = 4.dp))
-                }
-                val titleText = mainRouteTitle(route)
-                NavigationRailItem(
-                    selected = activeMainRoute == route,
-                    onClick = { onNavigate(route) },
-                    icon = { Icon(imageVector = getIconForRoute(route), contentDescription = null) },
-                    label = {
-                        Text(
-                            text = titleText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                )
-            }
+private fun TrendTabs(route: String?, navigate: (String) -> Unit) {
+    SingleChoiceSegmentedButtonRow(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
+    ) {
+        trendSections.forEachIndexed { index, section ->
+            SegmentedButton(
+                shape = SegmentedButtonDefaults.itemShape(index, trendSections.size),
+                onClick = { navigate(section.route) },
+                selected = route == section.route,
+                label = {
+                    Text(stringResource(section.label), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+            )
         }
     }
 }
@@ -534,8 +463,14 @@ fun UserDropdownAsAction(
         return // Do not show the dropdown if there are no users.
     }
 
-    Box(modifier = modifier) { // Box is used to anchor the DropdownMenu.
-        IconButton(onClick = { expanded = true }) {
+    val profileDescription = selectedUser?.name ?: stringResource(R.string.manage_users)
+    Box(modifier = modifier) {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier.padding(start = 2.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainer, CircleShape)
+                .semantics { contentDescription = profileDescription },
+        ) {
             val iconResource = selectedUser?.icon?.resource ?: IconResource.VectorResource(Icons.Filled.AccountCircle)
 
             when (iconResource) {

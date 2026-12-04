@@ -17,6 +17,16 @@ Open-source weight and body metrics tracker, with support for Bluetooth scales
 > For the latest development state, install the latest [openScale dev](https://github.com/oliexdev/openScale/releases/tag/dev-build) build from the [GitHub release page](https://github.com/oliexdev/openScale/releases).
 > Please be aware that the development version, may contain bugs, and will not receive automatic updates.
 
+## Redesigned interface
+
+This fork organizes openScale around **Today**, **Trends**, **History**, and **Settings**.
+Today shows the latest weight and available body metrics, Trends groups charts and analysis,
+and History offers both an entry list and the full measurement table. The new navigation
+switches to a rail on wide screens.
+
+Build the debug APK with `cd android_app && ./gradlew assembleDebug` using JDK 21
+and Android SDK Platform 37. The APK is written to `android_app/app/build/outputs/apk/debug/`.
+
 # Summary :clipboard:
 
 Monitor and track your weight, BMI, body fat, body water, muscle and other body metrics in an open source app that:

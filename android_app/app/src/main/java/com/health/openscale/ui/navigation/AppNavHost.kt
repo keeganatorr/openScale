@@ -32,18 +32,11 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -93,7 +86,8 @@ fun AppNavHost(
             navController = navController,
             startDestination = Routes.OVERVIEW,
             modifier = Modifier
-                .padding(innerPadding) // Apply padding from Scaffold.
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
                 .weight(1f)      // NavHost takes the remaining space in the Column.
         ) {
             // Define all composable screens for navigation routes.
@@ -191,7 +185,6 @@ fun AppNavHost(
                         SettingsScreen(
                             navController = navController,
                             sharedViewModel = sharedViewModel,
-                            settingsViewModel = settingsViewModel,
                             selectedRoute = openedRoute,
                             onOpenItem = openDetail
                         )
@@ -285,19 +278,7 @@ fun AppNavHost(
                 )
             }
         }
-        // Box to fill the space behind the system navigation bar, if visible.
-        // This prevents UI elements from being drawn under a translucent navigation bar,
-        // ensuring consistent background color.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(
-                    WindowInsets.navigationBars // Get insets for the system navigation bar.
-                        .asPaddingValues()
-                        .calculateBottomPadding() // Calculate its height.
-                )
-                .background(MaterialTheme.colorScheme.surfaceContainer) // Match TopAppBar color or general theme background.
-        )
+
     }
 }
 
