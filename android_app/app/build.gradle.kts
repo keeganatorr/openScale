@@ -21,6 +21,15 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+val compactApk = providers.gradleProperty("compactApk").map(String::toBooleanStrict).orElse(false)
+val buildNumber = providers.gradleProperty("buildNumber").map { value ->
+    val number = value.toIntOrNull()
+    require(number != null && number in 1..2_100_000_000) {
+        "buildNumber must be an integer from 1 to 2100000000."
+    }
+    number
+}
+
 android {
     namespace = "com.health.openscale"
     compileSdk = 37
@@ -29,7 +38,7 @@ android {
         applicationId = "com.health.openscale"
         minSdk = 31
         targetSdk = 37
-        versionCode = 78
+        versionCode = buildNumber.getOrElse(78)
         versionName = "3.1.4"
 
         manifestPlaceholders["appName"] = "openScale"
@@ -99,6 +108,15 @@ android {
 
         debug {
             applicationIdSuffix = ".debug"
+            if (compactApk.get()) {
+                isDebuggable = false
+                isMinifyEnabled = true
+                isShrinkResources = true
+                proguardFiles(
+                    getDefaultProguardFile("proguard-android-optimize.txt"),
+                    "proguard-rules.pro"
+                )
+            }
             versionNameSuffix = "-debug"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher_dev"
             manifestPlaceholders["appRoundIcon"] = "@mipmap/ic_launcher_dev_round"

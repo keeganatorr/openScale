@@ -27,6 +27,16 @@ switches to a rail on wide screens.
 Build the debug APK with `cd android_app && ./gradlew assembleDebug` using JDK 21
 and Android SDK Platform 37. The APK is written to `android_app/app/build/outputs/apk/debug/`.
 
+For a smaller download, build with code and resource shrinking enabled.
+
+```bash
+cd android_app
+./gradlew assembleDebug -PcompactApk=true -PbuildNumber="$(date +%s)"
+```
+
+Use a build number higher than the installed APK's version code for updates. The compact build
+shares the development package ID and signing key. Use the normal debug build for debugger access.
+
 # Summary :clipboard:
 
 Monitor and track your weight, BMI, body fat, body water, muscle and other body metrics in an open source app that:
