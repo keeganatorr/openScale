@@ -43,7 +43,7 @@ import java.io.File
 
 /**
  * Runs [ReminderWorker.doWork] on the JVM (Robolectric + WorkManager test harness) with real
- * dependencies. With default settings the reminder is disabled, so doWork must finish with
+ * dependencies. When the reminder is disabled, doWork must finish with
  * success after a no-op reschedule (cancel) — without crashing on notifications/WorkManager.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -64,7 +64,7 @@ class ReminderWorkerTest {
     }
 
     @Test
-    fun doWork_returnsSuccess_whenReminderDisabledByDefault() = runBlocking {
+    fun doWork_returnsSuccess_whenReminderDisabled() = runBlocking {
         db = RoomTestSupport.inMemory(context)
         val repo = RoomTestSupport.repositoryFor(db)
         val dataStore = PreferenceDataStoreFactory.create(
@@ -72,6 +72,7 @@ class ReminderWorkerTest {
             produceFile = { File(context.cacheDir, "reminder-${System.nanoTime()}.preferences_pb") },
         )
         val settings = SettingsFacadeImpl(dataStore)
+        settings.setReminderEnabled(false)
         val reminderUseCase = RoomTestSupport.reminderUseCaseFor(context as android.app.Application, repo, settings)
 
         val worker = TestListenableWorkerBuilder<ReminderWorker>(context)
@@ -80,7 +81,7 @@ class ReminderWorkerTest {
                     appContext: Context,
                     workerClassName: String,
                     workerParameters: WorkerParameters,
-                ): ListenableWorker = ReminderWorker(appContext, workerParameters, settings, reminderUseCase)
+                ): ListenableWorker = ReminderWorker(appContext, workerParameters, reminderUseCase)
             })
             .build()
 

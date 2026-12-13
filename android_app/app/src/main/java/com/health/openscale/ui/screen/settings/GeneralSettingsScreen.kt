@@ -19,10 +19,12 @@ package com.health.openscale.ui.screen.settings
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlarmManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -86,6 +88,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.health.openscale.R
 import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.data.SupportedLanguage
@@ -134,7 +138,7 @@ fun GeneralSettingsScreen(
     // Reminder state
     val isReminderEnabled by sharedViewModel.reminderEnabled.collectAsState(initial = false)
     val reminderText by sharedViewModel.reminderText.collectAsState(initial = "")
-    val reminderHour by sharedViewModel.reminderHour.collectAsState(initial = 9)
+    val reminderHour by sharedViewModel.reminderHour.collectAsState(initial = 10)
     val reminderMinute by sharedViewModel.reminderMinute.collectAsState(initial = 0)
     val reminderDays by sharedViewModel.reminderDays.collectAsState(initial = emptySet())
 
@@ -160,19 +164,29 @@ fun GeneralSettingsScreen(
         }
     }
 
+    fun canPostReminders() = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    val alarmManager = remember(context) { context.getSystemService(AlarmManager::class.java) }
+    var canPost by remember { mutableStateOf(canPostReminders()) }
+    var canScheduleExactly by remember { mutableStateOf(alarmManager.canScheduleExactAlarms()) }
+
+    LifecycleResumeEffect(Unit) {
+        canPost = canPostReminders()
+        canScheduleExactly = alarmManager.canScheduleExactAlarms()
+        scope.launch { settingsViewModel.requestReminderReschedule() }
+        onPauseOrDispose {}
+    }
+
     val requestPostNotif = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
+        canPost = granted
         scope.launch {
             if (granted) {
-                if (reminderText.isBlank()) {
-                    sharedViewModel.setReminderText(resources.getString(R.string.reminder_default_text))
-                }
                 sharedViewModel.setReminderEnabled(true)
                 sharedViewModel.showSnackbar(resources.getString(R.string.reminder_enabled_snackbar))
                 settingsViewModel.requestReminderReschedule()
             } else {
-                sharedViewModel.setReminderEnabled(false)
                 sharedViewModel.showSnackbar(resources.getString(R.string.permission_denied))
             }
         }
@@ -445,9 +459,6 @@ fun GeneralSettingsScreen(
                         requestPostNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {
                         scope.launch {
-                            if (reminderText.isBlank()) {
-                                sharedViewModel.setReminderText(resources.getString(R.string.reminder_default_text))
-                            }
                             sharedViewModel.setReminderEnabled(true)
                             sharedViewModel.showSnackbar(resources.getString(R.string.reminder_enabled_snackbar))
                             settingsViewModel.requestReminderReschedule()
@@ -462,6 +473,26 @@ fun GeneralSettingsScreen(
                 }
             },
             content = {
+                Text(stringResource(R.string.reminder_silent_summary), style = MaterialTheme.typography.bodySmall)
+                if (!canPost) {
+                    TextButton(onClick = { requestPostNotif.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                        Text(stringResource(R.string.reminder_allow_notifications))
+                    }
+                }
+                if (!canScheduleExactly) {
+                    TextButton(onClick = {
+                        try {
+                            context.startActivity(Intent(
+                                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                "package:${context.packageName}".toUri(),
+                            ))
+                        } catch (_: ActivityNotFoundException) {
+                            sharedViewModel.showSnackbar(resources.getString(R.string.reminder_exact_alarm_unavailable))
+                        }
+                    }) {
+                        Text(stringResource(R.string.reminder_allow_exact_time))
+                    }
+                }
                 OutlinedTextField(
                     value = reminderText,
                     onValueChange = { newValue ->

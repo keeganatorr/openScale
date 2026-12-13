@@ -37,6 +37,17 @@ cd android_app
 Use a build number higher than the installed APK's version code for updates. The compact build
 shares the development package ID and signing key. Use the normal debug build for debugger access.
 
+### Daily measurement reminder
+
+The reminder defaults to 10:00 AM in the phone's local time. It posts a silent
+notification if the selected profile has no reading that day. Saving a reading
+clears the notification. Customize or turn off the reminder under
+**Settings → General → Reminder**.
+
+Allow notifications there if Android asks. **Allow exact reminder time** opens
+Android's Alarms & reminders settings. Without that access, Android may deliver
+the notification after the scheduled time.
+
 # Summary :clipboard:
 
 Monitor and track your weight, BMI, body fat, body water, muscle and other body metrics in an open source app that:

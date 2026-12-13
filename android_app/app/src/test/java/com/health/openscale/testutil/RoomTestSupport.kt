@@ -391,7 +391,7 @@ object RoomTestSupport {
 
     /** [ReminderUseCase] is constructed (SettingsViewModel needs it) but its scheduling is not exercised. */
     fun reminderUseCaseFor(app: Application, repo: DatabaseRepository, settings: SettingsFacade): ReminderUseCase =
-        ReminderUseCase(app, settings, MeasurementQueryUseCases(repo), Clock.systemUTC())
+        ReminderUseCase(app, settings, repo, Clock.systemUTC())
 
     /** Wires the real [MeasurementCrudUseCases] graph (same constructors as production) over [repo]. */
     fun measurementCrudFor(app: Application, repo: DatabaseRepository, settings: SettingsFacade): MeasurementCrudUseCases {

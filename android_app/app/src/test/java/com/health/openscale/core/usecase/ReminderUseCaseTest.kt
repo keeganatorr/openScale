@@ -22,6 +22,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.ActivityLevel
 import com.health.openscale.core.data.GenderType
+import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.User
 import com.health.openscale.core.database.AppDatabase
 import com.health.openscale.core.database.DatabaseRepository
@@ -31,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -38,15 +42,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.time.ZonedDateTime
 
-/**
- * Tests [ReminderUseCase.isReminderNeeded] — the "should we nudge the user?" decision — against
- * in-memory Room + a real DataStore-backed SettingsFacade (Robolectric, no device).
- *
- * Note: the "already weighed today?" branch relies on `android.text.format.DateUtils.isToday`,
- * which is not reliably implemented under Robolectric, so those date-sensitive cases are left to
- * on-device testing. The enable/selected-user/empty-history gates below are fully covered here.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ReminderUseCaseTest {
@@ -80,7 +77,7 @@ class ReminderUseCaseTest {
 
     @Test
     fun reminderDisabled_isNotNeeded() = runBlocking {
-        // default: reminderEnabled == false
+        settings.setReminderEnabled(false)
         assertThat(reminder.isReminderNeeded()).isFalse()
     }
 
@@ -96,5 +93,34 @@ class ReminderUseCaseTest {
         settings.setReminderEnabled(true)
         settings.setCurrentUserId(userId)
         assertThat(reminder.isReminderNeeded()).isTrue()
+    }
+
+    @Test
+    fun anyNumericReadingTodaySatisfiesReminderEvenIfAnEmptyEntryIsNewer() = runBlocking {
+        settings.setCurrentUserId(userId)
+        repo.insertAllMeasurementTypes(MeasurementType.seedRows())
+        val now = ZonedDateTime.parse("2026-12-13T10:00:00+11:00[Australia/Melbourne]")
+        val typeId = repo.getAllMeasurementTypes().first().first { it.key == MeasurementType.BODY_FAT }.id
+        val reading = MeasurementValue(measurementId = 0, typeId = typeId, floatValue = 21f)
+        fun measurement(time: ZonedDateTime) = Measurement(userId = userId, timestamp = time.toInstant().toEpochMilli())
+
+        repo.insertMeasurementsWithValues(listOf(
+            measurement(now.minusDays(1)) to listOf(reading),
+            measurement(now.minusMinutes(5)) to emptyList(),
+        ))
+        assertThat(reminder.isReminderNeeded(now)).isTrue()
+        val today = measurement(now.minusHours(2))
+        val (inserted, _) = repo.insertMeasurementsWithValues(listOf(today to listOf(reading)))
+        assertThat(reminder.isReminderNeeded(now)).isFalse()
+
+        repo.deleteMeasurement(today.copy(id = inserted.single().toInt()))
+        assertThat(reminder.isReminderNeeded(now)).isTrue()
+    }
+
+    @Test
+    fun nextReminderKeepsTenAmAcrossDaylightSavingChange() {
+        val now = ZonedDateTime.parse("2026-10-03T10:00:01+10:00[Australia/Melbourne]")
+        val next = ReminderUseCase.computeNext(now, setOf("SATURDAY", "SUNDAY"), 10, 0)
+        assertThat(next).isEqualTo(ZonedDateTime.parse("2026-10-04T10:00:00+11:00[Australia/Melbourne]"))
     }
 }

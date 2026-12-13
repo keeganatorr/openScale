@@ -982,7 +982,7 @@ class SettingsFacadeImpl @Inject constructor(
     // --- Reminder Settings ---
     override val reminderEnabled: Flow<Boolean> = observeSetting(
         SettingsPreferenceKeys.REMINDER_ENABLED.name,
-        false
+        true
     ).catch { exception ->
         LogManager.e(TAG, "Error observing reminderEnabled", exception)
         emit(false)
@@ -1008,10 +1008,10 @@ class SettingsFacadeImpl @Inject constructor(
 
     override val reminderHour: Flow<Int> = observeSetting(
         SettingsPreferenceKeys.REMINDER_HOUR.name,
-        9
+        10
     ).catch { exception ->
         LogManager.e(TAG, "Error observing reminderHour", exception)
-        emit(9)
+        emit(10)
     }
 
     override suspend fun setReminderHour(hour: Int) {
@@ -1036,7 +1036,7 @@ class SettingsFacadeImpl @Inject constructor(
 
     override val reminderDays: Flow<Set<String>> = observeSetting(
         SettingsPreferenceKeys.REMINDER_DAYS.name,
-        emptySet<String>()
+        java.time.DayOfWeek.entries.map { it.name }.toSet()
     ).catch { exception ->
         LogManager.e(TAG, "Error observing reminderDays", exception)
         emit(emptySet())

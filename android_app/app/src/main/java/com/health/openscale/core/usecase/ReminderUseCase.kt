@@ -17,141 +17,205 @@
  */
 package com.health.openscale.core.usecase
 
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
-import android.text.format.DateUtils
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.annotation.VisibleForTesting
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.work.WorkManager
-import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.MainActivity
+import com.health.openscale.R
+import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.facade.SettingsFacade
-import com.health.openscale.core.worker.ReminderWorker
+import com.health.openscale.core.worker.ReminderReceiver
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.time.Clock
-import java.time.DayOfWeek
-import java.time.Duration
+import java.time.LocalTime
+import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Module
 @InstallIn(SingletonComponent::class)
 object TimeModule {
-
     @Provides
     @Singleton
-    fun provideClock(): Clock = Clock.systemDefaultZone()
+    fun provideClock(): Clock = Clock.systemUTC()
 }
 
-/**
- * ReminderUseCase – calculates the next reminder occurrence based on user settings
- * and schedules/cancels the worker accordingly.
- *
- * Keeps domain logic (when) separate from infra details (how via WorkManager).
- */
 @Singleton
 class ReminderUseCase @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val settings: SettingsFacade,
-    private val measurementQuery: MeasurementQueryUseCases,
-    private val clock: Clock
+    private val repository: DatabaseRepository,
+    private val clock: Clock,
 ) {
+    private val alarms get() = context.getSystemService(AlarmManager::class.java)
+    private val notifications get() = NotificationManagerCompat.from(context)
+    private val lock = Mutex()
+    private val today = MutableStateFlow(dayBounds(now()))
 
-    /**
-     * Checks if a reminder should be triggered for the current user.
-     * It returns false if reminders are disabled OR if a weight measurement already exists for today.
-     */
-    suspend fun isReminderNeeded(): Boolean {
-        if (!settings.reminderEnabled.first()) return false
+    private val configuration = combine(
+        settings.reminderEnabled, settings.reminderDays, settings.reminderHour,
+        settings.reminderMinute, settings.reminderText,
+    ) { enabled, days, hour, minute, text ->
+        Configuration(enabled, days, LocalTime.of(hour.coerceIn(0, 23), minute.coerceIn(0, 59)), text)
+    }.distinctUntilChanged()
 
-        val currentUserId = settings.currentUserId.first() ?: return false
-
-        val allMeasurements = measurementQuery.getMeasurementsForUser(currentUserId).first()
-        if (allMeasurements.isEmpty()) return true
-
-        val today = System.currentTimeMillis()
-        val closestMatchResult = measurementQuery.findClosestMeasurement(today, allMeasurements)
-            ?: return true
-
-        val measurementTimestamp = closestMatchResult.second.measurement.timestamp
-        val isSameDay = DateUtils.isToday(measurementTimestamp)
-
-        if (!isSameDay) return true
-
-        val hasWeightValue = closestMatchResult.second.values.any { it.type.key == MeasurementType.WEIGHT }
-
-        return !hasWeightValue
-    }
-
-    /** Recompute and (re)schedule the next reminder. Cancels if disabled or no days selected. */
-    suspend fun rescheduleNext() {
-        val enabled = runCatching { settings.reminderEnabled.first() }.getOrElse { false }
-        val days = runCatching { settings.reminderDays.first() }.getOrElse { emptySet() }
-        if (!enabled || days.isEmpty()) {
-            cancel()
-            return
-        }
-
-        val hour = runCatching { settings.reminderHour.first() }.getOrElse { 9 }.coerceIn(0, 23)
-        val minute = runCatching { settings.reminderMinute.first() }.getOrElse { 0 }.coerceIn(0, 59)
-
-        val now = ZonedDateTime.now(clock)
-        val next = computeNext(now, days, hour, minute)
-        scheduleAt(next)
-    }
-
-    /** Cancel any scheduled reminder. */
-    fun cancel() {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observe(scope: CoroutineScope) {
+        // Retire persisted jobs from builds that used WorkManager for the clock schedule.
         WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+        scope.launch {
+            configuration.collect { rescheduleNext() }
+        }
+        scope.launch {
+            combine(today, settings.currentUserId) { bounds, userId -> bounds to userId }
+                .flatMapLatest { (bounds, userId) ->
+                    if (userId == null) flowOf(false) else repository.observeHasReading(userId, bounds.start, bounds.end)
+                }
+                .collect { lock.withLock { refreshNotification(now(), configuration.first()) } }
+        }
     }
+
+    /** Reconcile after a clock alarm, configuration change, or device restart. */
+    suspend fun rescheduleNext() = lock.withLock {
+        val now = now()
+        today.value = dayBounds(now)
+        val config = configuration.first()
+        if (config.enabled && config.days.isNotEmpty()) {
+            val next = computeNext(now.plusNanos(1), config.days, config.time.hour, config.time.minute)
+            scheduleAt(next)
+        } else {
+            alarms.cancel(alarmIntent())
+        }
+        refreshNotification(now, config)
+    }
+
+    private suspend fun refreshNotification(now: ZonedDateTime, config: Configuration) {
+        val due = config.enabled && now.dayOfWeek.name in config.days &&
+            !now.toInstant().isBefore(now.toLocalDate().atTime(config.time).atZone(now.zone).toInstant())
+        if (!due || !isReminderNeeded(now)) {
+            notifications.cancel(NOTIFICATION_ID)
+        } else {
+            showNotification(config.text, dayBounds(now).end - now.toInstant().toEpochMilli())
+        }
+    }
+
+    /** A numeric reading anywhere in the current local day clears the reminder. */
+    internal suspend fun isReminderNeeded(now: ZonedDateTime = now()): Boolean {
+        if (!settings.reminderEnabled.first()) return false
+        val userId = settings.currentUserId.first() ?: return false
+        val bounds = dayBounds(now)
+        return !repository.observeHasReading(userId, bounds.start, bounds.end).first()
+    }
+
+    private fun now(): ZonedDateTime = clock.instant().atZone(ZoneId.systemDefault())
+
+    private fun alarmIntent(): PendingIntent = PendingIntent.getBroadcast(
+        context, NOTIFICATION_ID, Intent(context, ReminderReceiver::class.java).setAction(ACTION_REMINDER),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     private fun scheduleAt(next: ZonedDateTime) {
-        val delayMs = Duration.between(ZonedDateTime.now(clock), next).toMillis().coerceAtLeast(0)
-        val req = OneTimeWorkRequestBuilder<ReminderWorker>()
-            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            WORK_NAME,
-            ExistingWorkPolicy.REPLACE,
-            req
-        )
+        val trigger = next.toInstant().toEpochMilli()
+        val pending = alarmIntent()
+        if (alarms.canScheduleExactAlarms()) {
+            try {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
+                return
+            } catch (_: SecurityException) {
+                // The user can revoke exact alarm access between the check and the call.
+            }
+        }
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
     }
 
+    private fun showNotification(customText: String, untilMidnight: Long) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            context.getString(R.string.reminder_channel_name),
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            setSound(null, null)
+            enableVibration(false)
+        }
+        notifications.createNotificationChannel(channel)
+        val openApp = PendingIntent.getActivity(
+            context, NOTIFICATION_ID,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val content = customText.ifBlank { context.getString(R.string.reminder_missing_reading_body) }
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_foreground)
+            .setContentTitle(context.getString(R.string.reminder_missing_reading_title))
+            .setContentText(content)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(content))
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .setSilent(true)
+            .setTimeoutAfter(untilMidnight)
+            .build()
+        notifications.notify(NOTIFICATION_ID, notification)
+    }
+
+    private data class Configuration(val enabled: Boolean, val days: Set<String>, val time: LocalTime, val text: String)
+    private data class DayBounds(val start: Long, val end: Long)
+
     companion object {
-        const val WORK_NAME = "daily_reminder_work"
+        internal const val WORK_NAME = "daily_reminder_work"
+        internal const val CHANNEL_ID = "silent_measurement_reminder"
+        internal const val NOTIFICATION_ID = 1001
+        internal const val ACTION_REMINDER = "com.health.openscale.action.CHECK_DAILY_READING"
 
-        /**
-         * Compute the next ZonedDateTime at which the reminder should trigger.
-         * Pure (no clock / IO): [from] is the reference time; [selectedDayNames] are
-         * DayOfWeek.name strings (e.g., "MONDAY"). Extracted here so it is unit-testable.
-         */
+        private fun dayBounds(now: ZonedDateTime): DayBounds {
+            val day = now.toLocalDate()
+            return DayBounds(
+                day.atStartOfDay(now.zone).toInstant().toEpochMilli(),
+                day.plusDays(1).atStartOfDay(now.zone).toInstant().toEpochMilli(),
+            )
+        }
+
         @VisibleForTesting
-        internal fun computeNext(
-            from: ZonedDateTime,
-            selectedDayNames: Set<String>,
-            hour: Int,
-            minute: Int
-        ): ZonedDateTime {
-            val days: Set<DayOfWeek> = selectedDayNames.mapNotNull { name ->
-                runCatching { DayOfWeek.valueOf(name) }.getOrNull()
-            }.toSet()
-
-            var candidate = from.withHour(hour).withMinute(minute).withSecond(0).withNano(0)
-
-            // If today not allowed or time already passed, move forward day-by-day until allowed
-            if (candidate.isBefore(from) || candidate.dayOfWeek !in days) {
-                repeat(7) {
-                    candidate = candidate.plusDays(1)
-                    if (candidate.dayOfWeek in days) return candidate
-                }
+        internal fun computeNext(from: ZonedDateTime, selectedDayNames: Set<String>, hour: Int, minute: Int): ZonedDateTime {
+            val time = LocalTime.of(hour, minute)
+            val today = from.toLocalDate()
+            for (offset in 0L..7L) {
+                val day = today.plusDays(offset)
+                if (day.dayOfWeek.name !in selectedDayNames) continue
+                val candidate = day.atTime(time).atZone(from.zone)
+                if (!candidate.isBefore(from)) return candidate
             }
-            return candidate
+            return today.plusDays(1).atTime(time).atZone(from.zone)
         }
     }
 }

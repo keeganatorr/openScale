@@ -106,6 +106,9 @@ class DatabaseRepository @Inject constructor(
 
     // --- Measurement Operations ---
 
+    fun observeHasReading(userId: Int, start: Long, end: Long): Flow<Boolean> =
+        measurementDao.observeHasReading(userId, start, end)
+
     fun getMeasurementsWithValuesForUser(userId: Int): Flow<List<MeasurementWithValues>> =
         measurementDao.getMeasurementsWithValuesForUser(userId)
 

@@ -632,6 +632,12 @@
     <string name="settings_reminder_time_label">Time</string>
     <string name="reminder_enabled_snackbar">Reminder enabled</string>
     <string name="reminder_disabled_snackbar">Reminder disabled</string>
+    <string name="reminder_missing_reading_title">No measurement for today</string>
+    <string name="reminder_missing_reading_body">Take a reading to clear this reminder.</string>
+    <string name="reminder_silent_summary">A silent notification appears when your profile has no reading for today. It clears after you record one.</string>
+    <string name="reminder_allow_notifications">Allow notifications</string>
+    <string name="reminder_allow_exact_time">Allow exact reminder time</string>
+    <string name="reminder_exact_alarm_unavailable">Exact reminder settings are unavailable on this device.</string>
     <string name="reminder_default_text">Time to weigh yourself</string>
     <string name="reminder_channel_name">Reminders</string>
     <string name="reminder_notification_title">openScale</string>

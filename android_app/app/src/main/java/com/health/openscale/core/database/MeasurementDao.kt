@@ -117,6 +117,16 @@ interface MeasurementDao {
     @Query("SELECT * FROM Measurement WHERE userId = :userId ORDER BY timestamp DESC")
     fun getMeasurementsWithValuesForUser(userId: Int): Flow<List<MeasurementWithValues>>
 
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM Measurement AS m
+            INNER JOIN MeasurementValue AS v ON v.measurementId = m.id
+            WHERE m.userId = :userId AND m.timestamp >= :start AND m.timestamp < :end
+              AND (v.floatValue IS NOT NULL OR v.intValue IS NOT NULL)
+        )
+    """)
+    fun observeHasReading(userId: Int, start: Long, end: Long): Flow<Boolean>
+
     /**
      * Retrieves a specific measurement with its associated values by its ID.
      * @param measurementId The ID of the measurement.

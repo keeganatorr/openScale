@@ -24,6 +24,7 @@ import androidx.work.Configuration
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.facade.SettingsFacade
+import com.health.openscale.core.usecase.ReminderUseCase
 import com.health.openscale.core.utils.LogManager
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +46,8 @@ class OpenScaleApp : Application(), Configuration.Provider {
     lateinit var databaseRepository: DatabaseRepository
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
+    @Inject
+    lateinit var reminder: ReminderUseCase
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -53,6 +56,7 @@ class OpenScaleApp : Application(), Configuration.Provider {
 
         initializeLogging()
         initializeDefaultData()
+        reminder.observe(applicationScope)
     }
 
     private fun initializeLogging() {

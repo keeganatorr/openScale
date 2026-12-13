@@ -21,7 +21,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.health.openscale.core.usecase.AutoBackupUseCases
-import com.health.openscale.core.usecase.ReminderUseCase
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import dagger.hilt.EntryPoint
@@ -31,18 +30,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * BootReceiver – ensures reminders are rescheduled after a device reboot.
+ * Restores the backup schedule after a device reboot.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             val appContext = context.applicationContext
             val entryPoint = EntryPointAccessors.fromApplication(appContext, BootReceiverEntryPoint::class.java)
-            val reminderUseCase = entryPoint.reminderUseCase()
             val autoBackupUseCases = entryPoint.autoBackupUseCases()
 
             CoroutineScope(Dispatchers.Default).launch {
-                reminderUseCase.rescheduleNext()
                 autoBackupUseCases.refreshSchedule()
             }
         }
@@ -52,6 +49,5 @@ class BootReceiver : BroadcastReceiver() {
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface BootReceiverEntryPoint {
-    fun reminderUseCase(): ReminderUseCase
     fun autoBackupUseCases(): AutoBackupUseCases
 }
