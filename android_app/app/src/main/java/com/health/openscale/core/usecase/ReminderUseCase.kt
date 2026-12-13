@@ -160,15 +160,21 @@ class ReminderUseCase @Inject constructor(
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
 
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val legacyChannel = manager.getNotificationChannel(LEGACY_CHANNEL_ID)
+        if (legacyChannel?.importance == NotificationManager.IMPORTANCE_NONE) return
+
+        // Android retains channel importance across updates, so use a new ID for the shade entry.
         val channel = NotificationChannel(
             CHANNEL_ID,
             context.getString(R.string.reminder_channel_name),
-            NotificationManager.IMPORTANCE_LOW,
+            NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
             setSound(null, null)
             enableVibration(false)
         }
-        notifications.createNotificationChannel(channel)
+        manager.createNotificationChannel(channel)
+        if (legacyChannel != null) manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
         val openApp = PendingIntent.getActivity(
             context, NOTIFICATION_ID,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -182,7 +188,7 @@ class ReminderUseCase @Inject constructor(
             .setStyle(NotificationCompat.BigTextStyle().bigText(content))
             .setContentIntent(openApp)
             .setOngoing(true)
-            .setSilent(true)
+            .setOnlyAlertOnce(true)
             .setTimeoutAfter(untilMidnight)
             .build()
         notifications.notify(NOTIFICATION_ID, notification)
@@ -193,7 +199,8 @@ class ReminderUseCase @Inject constructor(
 
     companion object {
         internal const val WORK_NAME = "daily_reminder_work"
-        internal const val CHANNEL_ID = "silent_measurement_reminder"
+        internal const val CHANNEL_ID = "daily_measurement_reminder"
+        internal const val LEGACY_CHANNEL_ID = "silent_measurement_reminder"
         internal const val NOTIFICATION_ID = 1001
         internal const val ACTION_REMINDER = "com.health.openscale.action.CHECK_DAILY_READING"
 

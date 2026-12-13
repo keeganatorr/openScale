@@ -17,7 +17,11 @@
  */
 package com.health.openscale.core.usecase
 
+import android.Manifest
 import android.app.Application
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.ActivityLevel
@@ -40,8 +44,11 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.time.Clock
+import java.time.ZoneId
 import java.time.ZonedDateTime
 
 @RunWith(RobolectricTestRunner::class)
@@ -122,5 +129,46 @@ class ReminderUseCaseTest {
         val now = ZonedDateTime.parse("2026-10-03T10:00:01+10:00[Australia/Melbourne]")
         val next = ReminderUseCase.computeNext(now, setOf("SATURDAY", "SUNDAY"), 10, 0)
         assertThat(next).isEqualTo(ZonedDateTime.parse("2026-10-04T10:00:00+11:00[Australia/Melbourne]"))
+    }
+
+    @Test
+    fun reminderMigratesToAnUngroupedChannelWithoutSoundOrVibration() = runBlocking {
+        val manager = app.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(
+            ReminderUseCase.LEGACY_CHANNEL_ID, "Reminders", NotificationManager.IMPORTANCE_LOW,
+        ))
+
+        postDueReminder()
+
+        val notification = manager.activeNotifications.single().notification
+        assertThat(notification.group).isNull()
+        assertThat(notification.flags and Notification.FLAG_ONGOING_EVENT).isNotEqualTo(0)
+        val channel = manager.getNotificationChannel(notification.channelId)
+        assertThat(channel.id).isEqualTo(ReminderUseCase.CHANNEL_ID)
+        assertThat(channel.importance).isEqualTo(NotificationManager.IMPORTANCE_DEFAULT)
+        assertThat(channel.sound).isNull()
+        assertThat(channel.shouldVibrate()).isFalse()
+        assertThat(manager.getNotificationChannel(ReminderUseCase.LEGACY_CHANNEL_ID)).isNull()
+    }
+
+    @Test
+    fun reminderPreservesAnExplicitlyBlockedChannel() = runBlocking {
+        val manager = app.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(
+            ReminderUseCase.LEGACY_CHANNEL_ID, "Reminders", NotificationManager.IMPORTANCE_NONE,
+        ))
+
+        postDueReminder()
+
+        assertThat(manager.activeNotifications).isEmpty()
+        assertThat(manager.getNotificationChannel(ReminderUseCase.CHANNEL_ID)).isNull()
+    }
+
+    private suspend fun postDueReminder() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        settings.setCurrentUserId(userId)
+        val now = ZonedDateTime.now().withHour(11)
+        val clock = Clock.fixed(now.toInstant(), ZoneId.systemDefault())
+        ReminderUseCase(app, settings, repo, clock).rescheduleNext()
     }
 }
