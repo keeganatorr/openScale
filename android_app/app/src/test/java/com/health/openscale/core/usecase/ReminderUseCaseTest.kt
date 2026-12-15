@@ -31,6 +31,8 @@ import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.User
+import com.health.openscale.core.data.WalkLog
+import com.health.openscale.core.data.WalkPace
 import com.health.openscale.core.database.AppDatabase
 import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.facade.SettingsFacadeImpl
@@ -226,6 +228,24 @@ class ReminderUseCaseTest {
         assertThat(history).hasSize(2)
         assertThat(history.first().minutes).isEqualTo(0)
         assertThat(history.first().activeKilojoules).isEqualTo(0.0)
+    }
+
+    @Test
+    fun aSavedWalkKeepsTheSamePaceAndManualWeightAsThePreview() = runBlocking {
+        val today = LocalDate.now()
+        assertThat(repo.observeWeightKgForWalk(userId, today).first()).isNull()
+        assertThat(WalkLog.estimateActiveKilojoules(60, 80.0, WalkPace.SLOW)!!).isWithin(0.01).of(602.496)
+        val preview = WalkLog.estimateActiveKilojoules(60, 80.0, WalkPace.BRISK)
+        assertThat(preview!!).isWithin(0.01).of(1271.936)
+        assertThat(repo.observeWalkLogs(userId).first()).isEmpty()
+
+        repo.saveWalkLog(userId, today, 60, WalkPace.BRISK, weightKg = 80.0)
+
+        val saved = repo.observeWalkLogs(userId).first().single()
+        assertThat(saved.pace).isEqualTo(WalkPace.BRISK)
+        assertThat(saved.estimateWeightKg).isEqualTo(80.0)
+        assertThat(saved.activeKilojoules).isEqualTo(preview)
+        assertThat(repo.observeWeightKgForWalk(userId, today).first()).isNull()
     }
 
     private suspend fun postDueReminder() {

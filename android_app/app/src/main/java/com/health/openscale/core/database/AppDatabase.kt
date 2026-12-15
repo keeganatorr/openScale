@@ -46,7 +46,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext ctx: Context): AppDatabase =
         Room.databaseBuilder(ctx, AppDatabase::class.java, AppDatabase.Companion.DATABASE_NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
             .build()
 
     @Provides
@@ -74,7 +74,7 @@ object DatabaseModule {
         MeasurementType::class,
         WalkLog::class,
     ],
-    version = 19,
+    version = 20,
     exportSchema = true
 )
 @TypeConverters(DatabaseConverters::class)
@@ -103,6 +103,19 @@ val MIGRATION_18_19 = object : Migration(18, 19) {
                 PRIMARY KEY(`userId`, `epochDay`),
                 FOREIGN KEY(`userId`) REFERENCES `User`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
             )
+        """.trimIndent())
+    }
+}
+
+val MIGRATION_19_20 = object : Migration(19, 20) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `WalkLog` ADD COLUMN `pace` TEXT NOT NULL DEFAULT 'MODERATE'")
+        db.execSQL("ALTER TABLE `WalkLog` ADD COLUMN `estimateWeightKg` REAL")
+        // Recover the weight the original moderate-pace estimate used without changing any saved total.
+        db.execSQL("""
+            UPDATE `WalkLog`
+            SET `estimateWeightKg` = `activeKilojoules` / ((3.8 - 1.0) * (`minutes` / 60.0) * 4.184)
+            WHERE `minutes` > 0 AND `activeKilojoules` IS NOT NULL
         """.trimIndent())
     }
 }

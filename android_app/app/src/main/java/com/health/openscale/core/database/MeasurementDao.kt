@@ -138,7 +138,7 @@ interface MeasurementDao {
           AND v.floatValue > 0
         ORDER BY m.timestamp DESC LIMIT 1
     """)
-    suspend fun latestWeightBefore(userId: Int, before: Long, weightIdentity: String): StoredWeight?
+    fun observeLatestWeightBefore(userId: Int, before: Long, weightIdentity: String): Flow<StoredWeight?>
 
     /**
      * Retrieves a specific measurement with its associated values by its ID.

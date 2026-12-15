@@ -56,9 +56,11 @@ skipped. Either answer clears the reminder. The walk log has its own reminder
 switch, a seven-day summary, and controls to add, edit, or delete past entries.
 Walk history is kept per profile in the openScale database backup.
 
-Estimated active energy uses the most recent weight on or before the entry date
-and assumes moderate walking on level ground (3.8 MET, minus 1 MET for rest).
-The estimate is unavailable when that profile has no eligible weight reading.
+Enter minutes and choose a slow, moderate, or brisk pace to preview estimated
+active kilojoules before saving. The calculator defaults to the profile's most
+recent weight on or before the entry date. Enter a weight in kilograms to override
+it or to estimate without a scale reading. Saved walks retain the pace and weight
+used. Estimates assume level ground and subtract resting energy.
 [2024 Adult Compendium of Physical Activities](https://pacompendium.com/walking/)
 
 # Summary :clipboard:

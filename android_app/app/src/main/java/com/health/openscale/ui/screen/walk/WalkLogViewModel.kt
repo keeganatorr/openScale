@@ -3,6 +3,7 @@ package com.health.openscale.ui.screen.walk
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.health.openscale.core.data.WalkLog
+import com.health.openscale.core.data.WalkPace
 import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.facade.SettingsFacade
 import com.health.openscale.core.usecase.ReminderUseCase
@@ -50,8 +51,10 @@ class WalkLogViewModel @Inject constructor(
         viewModelScope.launch { reminders.rescheduleNext() }
     }
 
-    fun save(userId: Int, date: LocalDate, minutes: Int, onSaved: () -> Unit = {}) = write(onSaved) {
-        repository.saveWalkLog(userId, date, minutes)
+    fun observeWeightKg(userId: Int, date: LocalDate) = repository.observeWeightKgForWalk(userId, date)
+
+    fun save(userId: Int, date: LocalDate, minutes: Int, pace: WalkPace, weightKg: Double?, onSaved: () -> Unit) = write(onSaved) {
+        repository.saveWalkLog(userId, date, minutes, pace, weightKg)
     }
 
     fun delete(userId: Int, epochDay: Long, onDeleted: () -> Unit) = write(onDeleted) {

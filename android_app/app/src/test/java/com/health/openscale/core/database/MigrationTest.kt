@@ -18,12 +18,14 @@
 package com.health.openscale.core.database
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.ActivityLevel
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.data.WalkPace
 import com.health.openscale.testutil.RoomTestSupport
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -168,5 +170,30 @@ class MigrationTest {
         assertThat(photo.isEnabled).isTrue()
         assertThat(photo.isPinned).isFalse()
         assertThat(photo.displayOrder).isGreaterThan(types.single { it.key == MeasurementType.WEIGHT }.displayOrder)
+    }
+
+    @Test
+    fun migration19To20_preservesPreviouslyEstimatedEnergyAndRecoversItsWeight() = runBlocking {
+        val dbFile = context.getDatabasePath(AppDatabase.DATABASE_NAME)
+        dbFile.parentFile?.mkdirs()
+        RoomTestSupport.writeV16Database(dbFile)
+        SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { database ->
+            database.execSQL("""
+                CREATE TABLE WalkLog (userId INTEGER NOT NULL, epochDay INTEGER NOT NULL, minutes INTEGER NOT NULL,
+                    activeKilojoules REAL, PRIMARY KEY(userId, epochDay),
+                    FOREIGN KEY(userId) REFERENCES User(id) ON UPDATE NO ACTION ON DELETE CASCADE)
+            """.trimIndent())
+            database.execSQL("INSERT INTO WalkLog VALUES (1, 20147, 60, 937.216), (1, 20146, 0, 0), (1, 20145, 30, NULL)")
+            database.version = 19
+        }
+
+        val opened = RoomTestSupport.onDisk(context).also { db = it }
+        val entries = opened.walkLogDao().observe(1).first()
+        assertThat(entries).hasSize(3)
+        val estimated = entries.first()
+        assertThat(estimated.pace).isEqualTo(WalkPace.MODERATE)
+        assertThat(estimated.activeKilojoules).isEqualTo(937.216)
+        assertThat(estimated.estimateWeightKg!!).isWithin(0.001).of(80.0)
+        assertThat(entries.drop(1).map { it.estimateWeightKg }).containsExactly(null, null)
     }
 }

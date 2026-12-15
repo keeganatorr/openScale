@@ -24,6 +24,7 @@ import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.User
 import com.health.openscale.core.data.UserGoals
 import com.health.openscale.core.data.WalkLog
+import com.health.openscale.core.data.WalkPace
 import com.health.openscale.core.model.MeasurementWithValues
 import com.health.openscale.core.service.DerivedValuesCalculator
 import com.health.openscale.core.utils.ConverterUtils
@@ -31,6 +32,7 @@ import com.health.openscale.core.utils.LogManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
@@ -119,14 +121,34 @@ class DatabaseRepository @Inject constructor(
     fun observeHasWalkLog(userId: Int, epochDay: Long): Flow<Boolean> =
         database.walkLogDao().observeHasEntry(userId, epochDay)
 
-    suspend fun saveWalkLog(userId: Int, date: LocalDate, minutes: Int) {
+    fun observeWeightKgForWalk(userId: Int, date: LocalDate): Flow<Double?> {
+        val endOfDay = date.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        return measurementDao.observeLatestWeightBefore(userId, endOfDay, MeasurementType.WEIGHT.identity)
+            .map { weight ->
+                weight?.let { ConverterUtils.convertFloatValueUnit(it.value, it.unit, UnitType.KG).toDouble() }
+                    ?.takeIf { it.isFinite() && it > 0 }
+            }
+    }
+
+    suspend fun saveWalkLog(
+        userId: Int,
+        date: LocalDate,
+        minutes: Int,
+        pace: WalkPace = WalkPace.MODERATE,
+        weightKg: Double? = null,
+    ) {
         require(minutes in 0..WalkLog.MAX_MINUTES)
-        val zone = ZoneId.systemDefault()
-        require(!date.isAfter(LocalDate.now(zone)))
-        val weight = if (minutes == 0) null else measurementDao.latestWeightBefore(
-            userId, date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), MeasurementType.WEIGHT.identity,
-        )?.let { ConverterUtils.convertFloatValueUnit(it.value, it.unit, UnitType.KG).toDouble() }
-        database.walkLogDao().save(WalkLog(userId, date.toEpochDay(), minutes, WalkLog.estimateActiveKilojoules(minutes, weight)))
+        require(!date.isAfter(LocalDate.now()))
+        require(weightKg == null || (weightKg.isFinite() && weightKg > 0))
+        val estimatedWithKg = if (minutes == 0) null else weightKg ?: observeWeightKgForWalk(userId, date).first()
+        database.walkLogDao().save(WalkLog(
+            userId = userId,
+            epochDay = date.toEpochDay(),
+            minutes = minutes,
+            activeKilojoules = WalkLog.estimateActiveKilojoules(minutes, estimatedWithKg, pace),
+            pace = pace,
+            estimateWeightKg = estimatedWithKg,
+        ))
     }
 
     suspend fun deleteWalkLog(userId: Int, epochDay: Long) = database.walkLogDao().delete(userId, epochDay)
