@@ -18,7 +18,9 @@
 package com.health.openscale.core.database
 
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.ActivityLevel
@@ -177,14 +179,21 @@ class MigrationTest {
         val dbFile = context.getDatabasePath(AppDatabase.DATABASE_NAME)
         dbFile.parentFile?.mkdirs()
         RoomTestSupport.writeV16Database(dbFile)
-        SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { database ->
-            database.execSQL("""
-                CREATE TABLE WalkLog (userId INTEGER NOT NULL, epochDay INTEGER NOT NULL, minutes INTEGER NOT NULL,
-                    activeKilojoules REAL, PRIMARY KEY(userId, epochDay),
-                    FOREIGN KEY(userId) REFERENCES User(id) ON UPDATE NO ACTION ON DELETE CASCADE)
-            """.trimIndent())
-            database.execSQL("INSERT INTO WalkLog VALUES (1, 20147, 60, 937.216), (1, 20146, 0, 0), (1, 20145, 30, NULL)")
-            database.version = 19
+        val previousSchema = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(AppDatabase.DATABASE_NAME)
+            .callback(object : SupportSQLiteOpenHelper.Callback(19) {
+                override fun onCreate(db: SupportSQLiteDatabase): Unit = error("The v16 fixture must exist")
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                    MIGRATION_16_17.migrate(db)
+                    MIGRATION_17_18.migrate(db)
+                    MIGRATION_18_19.migrate(db)
+                }
+            }).build()
+        FrameworkSQLiteOpenHelperFactory().create(previousSchema).use { previous ->
+            previous.writableDatabase.execSQL(
+                "INSERT INTO WalkLog VALUES (1, 20147, 60, 937.216), (1, 20146, 0, 0), (1, 20145, 30, NULL)",
+            )
         }
 
         val opened = RoomTestSupport.onDisk(context).also { db = it }
@@ -194,6 +203,7 @@ class MigrationTest {
         assertThat(estimated.pace).isEqualTo(WalkPace.MODERATE)
         assertThat(estimated.activeKilojoules).isEqualTo(937.216)
         assertThat(estimated.estimateWeightKg!!).isWithin(0.001).of(80.0)
-        assertThat(entries.drop(1).map { it.estimateWeightKg }).containsExactly(null, null)
+        assertThat(entries[1].estimateWeightKg).isNull()
+        assertThat(entries[2].estimateWeightKg).isNull()
     }
 }
