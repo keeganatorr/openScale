@@ -68,6 +68,7 @@ import com.health.openscale.ui.screen.statistics.MeasurementComparisonScreen
 import com.health.openscale.ui.screen.statistics.StatisticsScreen
 import com.health.openscale.ui.screen.table.TableScreen
 import com.health.openscale.ui.screen.walk.WalkLogScreen
+import com.health.openscale.ui.screen.walk.WalkWeightProjectionScreen
 import com.health.openscale.ui.shared.SharedViewModel
 
 /**
@@ -100,7 +101,13 @@ fun AppNavHost(
                 )
             }
             composable(Routes.WALK_LOG) {
-                WalkLogScreen(sharedViewModel = sharedViewModel)
+                WalkLogScreen(
+                    sharedViewModel = sharedViewModel,
+                    onOpenProjection = { navController.navigate(Routes.WALK_WEIGHT_PROJECTION) { launchSingleTop = true } },
+                )
+            }
+            composable(Routes.WALK_WEIGHT_PROJECTION) {
+                WalkWeightProjectionScreen(sharedViewModel = sharedViewModel)
             }
             composable(
                 route = Routes.OVERVIEW_DRILLDOWN,

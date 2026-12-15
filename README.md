@@ -63,6 +63,13 @@ it or to estimate without a scale reading. Saved walks retain the pace and weigh
 used. Estimates assume level ground and subtract resting energy.
 [2024 Adult Compendium of Physical Activities](https://pacompendium.com/walking/)
 
+**Weight-loss forecast** shows the estimated weight change after 4, 12, 26, and
+52 weeks. Adjust starting weight, pace, minutes per walk, and the number of extra
+walks each week. The scenario assumes a stable starting weight, level walks,
+and unchanged food intake and other activity. It uses a simplified adult model
+inspired by Hall et al., with lower maintenance and walking energy needs as
+weight falls. [Hall et al. on energy imbalance and body weight](https://pmc.ncbi.nlm.nih.gov/articles/PMC3880593/)
+
 # Summary :clipboard:
 
 Monitor and track your weight, BMI, body fat, body water, muscle and other body metrics in an open source app that:

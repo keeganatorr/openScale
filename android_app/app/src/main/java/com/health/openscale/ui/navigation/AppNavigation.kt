@@ -305,6 +305,7 @@ fun AppNavigation(sharedViewModel: SharedViewModel, openWalkLog: Boolean, onWalk
                         }
                         val title = when {
                             currentRoute == Routes.WALK_LOG -> stringResource(R.string.walk_log_title)
+                            currentRoute == Routes.WALK_WEIGHT_PROJECTION -> stringResource(R.string.walk_projection_title)
                             isInContextualSelectionMode -> topBarTitle
                             currentRoute in trendRoutes -> stringResource(R.string.redesign_trends)
                             currentRoute == Routes.TABLE -> stringResource(R.string.redesign_history)
@@ -318,7 +319,10 @@ fun AppNavigation(sharedViewModel: SharedViewModel, openWalkLog: Boolean, onWalk
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        val visibleTopBarActions = if (currentRoute == Routes.WALK_LOG) emptyList() else topBarActions
+                        val visibleTopBarActions = when (currentRoute) {
+                            Routes.WALK_LOG, Routes.WALK_WEIGHT_PROJECTION -> emptyList()
+                            else -> topBarActions
+                        }
                         visibleTopBarActions.forEach { action ->
                             Box {
                                 val description = action.contentDescriptionResId?.let { stringResource(it) }

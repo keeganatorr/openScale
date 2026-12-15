@@ -37,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Switch
@@ -77,7 +78,11 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-fun WalkLogScreen(sharedViewModel: SharedViewModel, viewModel: WalkLogViewModel = hiltViewModel()) {
+fun WalkLogScreen(
+    sharedViewModel: SharedViewModel,
+    onOpenProjection: () -> Unit,
+    viewModel: WalkLogViewModel = hiltViewModel(),
+) {
     val log by viewModel.log.collectAsStateWithLifecycle()
     val enabled by viewModel.reminderEnabled.collectAsStateWithLifecycle(initialValue = true)
     val saving by viewModel.saving.collectAsStateWithLifecycle()
@@ -115,6 +120,11 @@ fun WalkLogScreen(sharedViewModel: SharedViewModel, viewModel: WalkLogViewModel 
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item {
+            OutlinedButton(onClick = onOpenProjection, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.walk_projection_title))
+            }
+        }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -221,7 +231,7 @@ private fun WalkEntryForm(
 ) {
     val focus = LocalFocusManager.current
     val locale = LocalConfiguration.current.locales[0]
-    val decimalMarks = remember(locale) { setOf('.', ',', DecimalFormatSymbols.getInstance(locale).decimalSeparator) }
+    val decimalMarks = remember(locale) { walkWeightDecimalMarks(locale) }
     val weightFormatter = remember(locale) { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 } }
     val profileWeight by remember(userId, day) { viewModel.observeWeightKg(userId, day) }
         .collectAsStateWithLifecycle(initialValue = null)
@@ -234,9 +244,7 @@ private fun WalkEntryForm(
     }
     var weightInput by rememberSaveable(userId, day.toEpochDay(), entry?.estimateWeightKg) { mutableStateOf("") }
     val minutes = input.toIntOrNull()?.takeIf { it in 1..WalkLog.MAX_MINUTES }
-    val enteredWeight = weightInput.map { char ->
-        if (char in decimalMarks) '.' else char.digitToIntOrNull()?.digitToChar() ?: char
-    }.joinToString("").toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
+    val enteredWeight = weightInput.parseWalkWeight(decimalMarks)
     val invalidWeight = weightInput.isNotEmpty() && enteredWeight == null
     val weightKg = if (invalidWeight) null else enteredWeight ?: defaultWeight
     val energy = minutes?.let { WalkLog.estimateActiveKilojoules(it, weightKg, pace) }
@@ -255,23 +263,7 @@ private fun WalkEntryForm(
                 { Text(stringResource(R.string.walk_minutes_range, WalkLog.MAX_MINUTES)) }
             } else null,
         )
-        Text(stringResource(R.string.walk_pace_label), style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            WalkPace.entries.forEach { option ->
-                FilterChip(
-                    selected = pace == option,
-                    onClick = { pace = option },
-                    label = { Text(paceLabel(option)) },
-                    enabled = !saving,
-                )
-            }
-        }
-        val paceRange = when (pace) {
-            WalkPace.SLOW -> R.string.walk_pace_slow_range
-            WalkPace.MODERATE -> R.string.walk_pace_moderate_range
-            WalkPace.BRISK -> R.string.walk_pace_brisk_range
-        }
-        Text(stringResource(paceRange), style = MaterialTheme.typography.bodySmall)
+        WalkPacePicker(pace = pace, onPaceChange = { pace = it }, enabled = !saving)
         OutlinedTextField(
             value = weightInput,
             onValueChange = { if (it.length <= 8 && it.all { char -> char.isDigit() || char in decimalMarks }) weightInput = it },
@@ -315,6 +307,36 @@ private fun WalkEntryForm(
         }
     }
 }
+
+@Composable
+internal fun WalkPacePicker(pace: WalkPace, onPaceChange: (WalkPace) -> Unit, enabled: Boolean = true) {
+    Column {
+        Text(stringResource(R.string.walk_pace_label), style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WalkPace.entries.forEach { option ->
+                FilterChip(
+                    selected = pace == option,
+                    onClick = { onPaceChange(option) },
+                    label = { Text(paceLabel(option)) },
+                    enabled = enabled,
+                )
+            }
+        }
+        val paceRange = when (pace) {
+            WalkPace.SLOW -> R.string.walk_pace_slow_range
+            WalkPace.MODERATE -> R.string.walk_pace_moderate_range
+            WalkPace.BRISK -> R.string.walk_pace_brisk_range
+        }
+        Text(stringResource(paceRange), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+internal fun walkWeightDecimalMarks(locale: java.util.Locale): Set<Char> =
+    setOf('.', ',', DecimalFormatSymbols.getInstance(locale).decimalSeparator)
+
+internal fun String.parseWalkWeight(decimalMarks: Set<Char>): Double? = map { char ->
+    if (char in decimalMarks) '.' else char.digitToIntOrNull()?.digitToChar() ?: char
+}.joinToString("").toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
 
 @Composable
 private fun paceLabel(pace: WalkPace) = stringResource(when (pace) {
