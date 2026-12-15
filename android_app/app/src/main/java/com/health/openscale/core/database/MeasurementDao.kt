@@ -26,9 +26,12 @@ import androidx.room.Transaction
 import androidx.room.Update
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementValue
+import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.model.MeasurementValueWithType
 import com.health.openscale.core.model.MeasurementWithValues
 import kotlinx.coroutines.flow.Flow
+
+data class StoredWeight(val value: Float, val unit: UnitType)
 
 /**
  * Data Access Object for Measurement and MeasurementValue entities.
@@ -126,6 +129,16 @@ interface MeasurementDao {
         )
     """)
     fun observeHasReading(userId: Int, start: Long, end: Long): Flow<Boolean>
+
+    @Query("""
+        SELECT v.floatValue AS value, t.unit FROM Measurement AS m
+        INNER JOIN MeasurementValue AS v ON v.measurementId = m.id
+        INNER JOIN MeasurementType AS t ON t.id = v.typeId
+        WHERE m.userId = :userId AND m.timestamp < :before AND t.identity = :weightIdentity
+          AND v.floatValue > 0
+        ORDER BY m.timestamp DESC LIMIT 1
+    """)
+    suspend fun latestWeightBefore(userId: Int, before: Long, weightIdentity: String): StoredWeight?
 
     /**
      * Retrieves a specific measurement with its associated values by its ID.

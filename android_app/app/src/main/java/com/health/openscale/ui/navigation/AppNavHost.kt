@@ -67,6 +67,7 @@ import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.ui.screen.statistics.MeasurementComparisonScreen
 import com.health.openscale.ui.screen.statistics.StatisticsScreen
 import com.health.openscale.ui.screen.table.TableScreen
+import com.health.openscale.ui.screen.walk.WalkLogScreen
 import com.health.openscale.ui.shared.SharedViewModel
 
 /**
@@ -97,6 +98,9 @@ fun AppNavHost(
                     sharedViewModel = sharedViewModel,
                     bluetoothViewModel = bluetoothViewModel
                 )
+            }
+            composable(Routes.WALK_LOG) {
+                WalkLogScreen(sharedViewModel = sharedViewModel)
             }
             composable(
                 route = Routes.OVERVIEW_DRILLDOWN,

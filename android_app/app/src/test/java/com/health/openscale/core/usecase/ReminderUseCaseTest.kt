@@ -29,6 +29,7 @@ import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
+import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.User
 import com.health.openscale.core.database.AppDatabase
 import com.health.openscale.core.database.DatabaseRepository
@@ -48,6 +49,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Clock
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -164,9 +166,72 @@ class ReminderUseCaseTest {
         assertThat(manager.getNotificationChannel(ReminderUseCase.CHANNEL_ID)).isNull()
     }
 
+    @Test
+    fun walkReminderDeepLinksSilentlyAndClearsForAShortWalkOrASkip() = runBlocking {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        settings.setCurrentUserId(userId)
+        val now = ZonedDateTime.now().withHour(10).withMinute(0).withSecond(0)
+        val due = ReminderUseCase(app, settings, repo, Clock.fixed(now.toInstant(), now.zone))
+        val early = ReminderUseCase(app, settings, repo, Clock.fixed(now.minusMinutes(1).toInstant(), now.zone))
+        val manager = app.getSystemService(NotificationManager::class.java)
+        early.rescheduleNext()
+        assertThat(manager.activeNotifications).isEmpty()
+        due.rescheduleNext()
+        val reminder = manager.activeNotifications.single { it.id == ReminderUseCase.WALK_NOTIFICATION_ID }
+        assertThat(manager.activeNotifications.map { it.id }).contains(ReminderUseCase.NOTIFICATION_ID)
+        assertThat(reminder.notification.group).isEqualTo(ReminderUseCase.WALK_CHANNEL_ID)
+        assertThat(shadowOf(reminder.notification.contentIntent).savedIntent.action)
+            .isEqualTo(com.health.openscale.MainActivity.ACTION_OPEN_WALK_LOG)
+        val channel = manager.getNotificationChannel(reminder.notification.channelId)
+        assertThat(channel.sound).isNull()
+        assertThat(channel.shouldVibrate()).isFalse()
+
+        repo.saveWalkLog(userId, now.toLocalDate(), 25)
+        due.rescheduleNext()
+        assertThat(manager.activeNotifications.single().id).isEqualTo(ReminderUseCase.NOTIFICATION_ID)
+        repo.saveWalkLog(userId, now.toLocalDate(), 0)
+        due.rescheduleNext()
+        assertThat(manager.activeNotifications.single().id).isEqualTo(ReminderUseCase.NOTIFICATION_ID)
+        repo.deleteWalkLog(userId, now.toLocalDate().toEpochDay())
+        due.rescheduleNext()
+        assertThat(manager.activeNotifications.map { it.id }).contains(ReminderUseCase.WALK_NOTIFICATION_ID)
+    }
+
+    @Test
+    fun walkHistoryUsesWeightFromThatDayOrEarlierAndConvertsPounds() = runBlocking {
+        repo.insertAllMeasurementTypes(MeasurementType.seedRows().map {
+            if (it.key == MeasurementType.WEIGHT) it.copy(unit = UnitType.LB) else it
+        })
+        val weight = repo.getAllMeasurementTypes().first().single { it.key == MeasurementType.WEIGHT }
+        val day = LocalDate.now().minusDays(1)
+        val zone = ZoneId.systemDefault()
+        val weights = listOf(day.minusDays(1) to 176.3698f, day.plusDays(1) to 250f)
+        repo.insertMeasurementsWithValues(weights.map { (date, pounds) ->
+            val time = date.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+            Measurement(userId = userId, timestamp = time) to listOf(
+                MeasurementValue(measurementId = 0, typeId = weight.id, floatValue = pounds),
+            )
+        })
+
+        repo.saveWalkLog(userId, day.minusDays(2), 60)
+        repo.saveWalkLog(userId, day, 60)
+        var history = repo.observeWalkLogs(userId).first()
+        assertThat(history).hasSize(2)
+        assertThat(history.first().epochDay).isEqualTo(day.toEpochDay())
+        assertThat(history.first().activeKilojoules!!).isWithin(0.1).of(937.216)
+        assertThat(history.last().activeKilojoules).isNull()
+
+        repo.saveWalkLog(userId, day, 0)
+        history = repo.observeWalkLogs(userId).first()
+        assertThat(history).hasSize(2)
+        assertThat(history.first().minutes).isEqualTo(0)
+        assertThat(history.first().activeKilojoules).isEqualTo(0.0)
+    }
+
     private suspend fun postDueReminder() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         settings.setCurrentUserId(userId)
+        settings.setWalkReminderEnabled(false)
         val now = ZonedDateTime.now().withHour(11)
         val clock = Clock.fixed(now.toInstant(), ZoneId.systemDefault())
         ReminderUseCase(app, settings, repo, clock).rescheduleNext()

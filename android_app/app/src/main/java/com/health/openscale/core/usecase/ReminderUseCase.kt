@@ -86,19 +86,27 @@ class ReminderUseCase @Inject constructor(
         Configuration(enabled, days, LocalTime.of(hour.coerceIn(0, 23), minute.coerceIn(0, 59)), text)
     }.distinctUntilChanged()
 
+    private val activeDay = combine(today, settings.currentUserId) { bounds, userId -> bounds to userId }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(scope: CoroutineScope) {
         // Retire persisted jobs from builds that used WorkManager for the clock schedule.
         WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
         scope.launch {
-            configuration.collect { rescheduleNext() }
+            combine(configuration, settings.walkReminderEnabled, ::Pair)
+                .distinctUntilChanged().collect { rescheduleNext() }
         }
         scope.launch {
-            combine(today, settings.currentUserId) { bounds, userId -> bounds to userId }
+            activeDay
                 .flatMapLatest { (bounds, userId) ->
                     if (userId == null) flowOf(false) else repository.observeHasReading(userId, bounds.start, bounds.end)
                 }
                 .collect { lock.withLock { refreshNotification(now(), configuration.first()) } }
+        }
+        scope.launch {
+            activeDay.flatMapLatest { (bounds, userId) ->
+                if (userId == null) flowOf(false) else repository.observeHasWalkLog(userId, bounds.epochDay)
+            }.collect { lock.withLock { refreshWalkNotification(now(), settings.walkReminderEnabled.first()) } }
         }
     }
 
@@ -107,13 +115,15 @@ class ReminderUseCase @Inject constructor(
         val now = now()
         today.value = dayBounds(now)
         val config = configuration.first()
-        if (config.enabled && config.days.isNotEmpty()) {
-            val next = computeNext(now.plusNanos(1), config.days, config.time.hour, config.time.minute)
-            scheduleAt(next)
-        } else {
-            alarms.cancel(alarmIntent())
-        }
+        val walkEnabled = settings.walkReminderEnabled.first()
+        val next = listOfNotNull(
+            if (config.enabled && config.days.isNotEmpty())
+                computeNext(now.plusNanos(1), config.days, config.time.hour, config.time.minute) else null,
+            if (walkEnabled) computeNext(now.plusNanos(1), ALL_DAYS, WALK_TIME.hour, WALK_TIME.minute) else null,
+        ).minOrNull()
+        if (next == null) alarms.cancel(alarmIntent()) else scheduleAt(next)
         refreshNotification(now, config)
+        refreshWalkNotification(now, walkEnabled)
     }
 
     private suspend fun refreshNotification(now: ZonedDateTime, config: Configuration) {
@@ -123,6 +133,23 @@ class ReminderUseCase @Inject constructor(
             notifications.cancel(NOTIFICATION_ID)
         } else {
             showNotification(config.text, dayBounds(now).end - now.toInstant().toEpochMilli())
+        }
+    }
+
+    private suspend fun refreshWalkNotification(now: ZonedDateTime, enabled: Boolean) {
+        val userId = settings.currentUserId.first()
+        val bounds = dayBounds(now)
+        val due = !now.isBefore(now.toLocalDate().atTime(WALK_TIME).atZone(now.zone))
+        if (!enabled || !due || userId == null || repository.observeHasWalkLog(userId, bounds.epochDay).first()) {
+            notifications.cancel(WALK_NOTIFICATION_ID)
+        } else {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(silentChannel(WALK_CHANNEL_ID, R.string.walk_reminder_channel))
+            postReminder(
+                WALK_NOTIFICATION_ID, WALK_CHANNEL_ID, R.string.walk_reminder_title,
+                context.getString(R.string.walk_reminder_body), bounds.end - now.toInstant().toEpochMilli(),
+                MainActivity.ACTION_OPEN_WALK_LOG,
+            )
         }
     }
 
@@ -156,57 +183,66 @@ class ReminderUseCase @Inject constructor(
     }
 
     private fun showNotification(customText: String, untilMidnight: Long) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-
         val manager = context.getSystemService(NotificationManager::class.java)
         val legacyChannel = manager.getNotificationChannel(LEGACY_CHANNEL_ID)
         if (legacyChannel?.importance == NotificationManager.IMPORTANCE_NONE) return
 
         // Android retains channel importance across updates, so use a new ID for the shade entry.
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            context.getString(R.string.reminder_channel_name),
-            NotificationManager.IMPORTANCE_DEFAULT,
-        ).apply {
-            setSound(null, null)
-            enableVibration(false)
-        }
-        manager.createNotificationChannel(channel)
+        manager.createNotificationChannel(silentChannel(CHANNEL_ID, R.string.reminder_channel_name))
         if (legacyChannel != null) manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
-        val openApp = PendingIntent.getActivity(
-            context, NOTIFICATION_ID,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
         val content = customText.ifBlank { context.getString(R.string.reminder_missing_reading_body) }
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        postReminder(NOTIFICATION_ID, CHANNEL_ID, R.string.reminder_missing_reading_title, content, untilMidnight)
+    }
+
+    private fun silentChannel(id: String, name: Int) = NotificationChannel(
+        id, context.getString(name), NotificationManager.IMPORTANCE_DEFAULT,
+    ).apply {
+        setSound(null, null)
+        enableVibration(false)
+    }
+
+    private fun postReminder(
+        id: Int, channel: String, title: Int, content: String, untilMidnight: Long, action: String? = null,
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val intent = Intent(context, MainActivity::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        if (action != null) intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val openApp = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification_foreground)
-            .setContentTitle(context.getString(R.string.reminder_missing_reading_title))
+            .setContentTitle(context.getString(title))
             .setContentText(content)
             .setStyle(NotificationCompat.BigTextStyle().bigText(content))
             .setContentIntent(openApp)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setTimeoutAfter(untilMidnight)
-            .build()
-        notifications.notify(NOTIFICATION_ID, notification)
+        // Keep the walk's direct tap action out of Android's automatic app summary.
+        if (id == WALK_NOTIFICATION_ID) builder.setGroup(WALK_CHANNEL_ID)
+        notifications.notify(id, builder.build())
     }
 
     private data class Configuration(val enabled: Boolean, val days: Set<String>, val time: LocalTime, val text: String)
-    private data class DayBounds(val start: Long, val end: Long)
+    private data class DayBounds(val epochDay: Long, val start: Long, val end: Long)
 
     companion object {
         internal const val WORK_NAME = "daily_reminder_work"
         internal const val CHANNEL_ID = "daily_measurement_reminder"
         internal const val LEGACY_CHANNEL_ID = "silent_measurement_reminder"
         internal const val NOTIFICATION_ID = 1001
+        internal const val WALK_CHANNEL_ID = "daily_walk_reminder"
+        internal const val WALK_NOTIFICATION_ID = 1002
         internal const val ACTION_REMINDER = "com.health.openscale.action.CHECK_DAILY_READING"
+        private val WALK_TIME = LocalTime.of(10, 0)
+        private val ALL_DAYS = java.time.DayOfWeek.entries.map { it.name }.toSet()
 
         private fun dayBounds(now: ZonedDateTime): DayBounds {
             val day = now.toLocalDate()
             return DayBounds(
+                day.toEpochDay(),
                 day.atStartOfDay(now.zone).toInstant().toEpochMilli(),
                 day.plusDays(1).atStartOfDay(now.zone).toInstant().toEpochMilli(),
             )

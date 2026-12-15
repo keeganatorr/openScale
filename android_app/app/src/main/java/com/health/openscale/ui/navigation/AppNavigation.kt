@@ -122,7 +122,7 @@ import kotlin.time.Duration.Companion.milliseconds
  */
 @OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
 @Composable
-fun AppNavigation(sharedViewModel: SharedViewModel) {
+fun AppNavigation(sharedViewModel: SharedViewModel, openWalkLog: Boolean, onWalkLogOpened: () -> Unit) {
     val resources = LocalResources.current
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -136,6 +136,13 @@ fun AppNavigation(sharedViewModel: SharedViewModel) {
     // Observe the current navigation route
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
+
+    LaunchedEffect(openWalkLog, currentRoute) {
+        if (openWalkLog && currentRoute != null) {
+            navController.navigate(Routes.WALK_LOG) { launchSingleTop = true }
+            onWalkLogOpened()
+        }
+    }
 
     val mainRoutes = listOf(
         Routes.OVERVIEW,
@@ -297,6 +304,7 @@ fun AppNavigation(sharedViewModel: SharedViewModel) {
                             Spacer(Modifier.width(10.dp))
                         }
                         val title = when {
+                            currentRoute == Routes.WALK_LOG -> stringResource(R.string.walk_log_title)
                             isInContextualSelectionMode -> topBarTitle
                             currentRoute in trendRoutes -> stringResource(R.string.redesign_trends)
                             currentRoute == Routes.TABLE -> stringResource(R.string.redesign_history)
@@ -310,7 +318,8 @@ fun AppNavigation(sharedViewModel: SharedViewModel) {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        topBarActions.forEach { action ->
+                        val visibleTopBarActions = if (currentRoute == Routes.WALK_LOG) emptyList() else topBarActions
+                        visibleTopBarActions.forEach { action ->
                             Box {
                                 val description = action.contentDescriptionResId?.let { stringResource(it) }
                                     ?: action.contentDescription

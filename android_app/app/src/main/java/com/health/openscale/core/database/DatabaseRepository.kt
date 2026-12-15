@@ -20,15 +20,20 @@ package com.health.openscale.core.database
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
+import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.User
 import com.health.openscale.core.data.UserGoals
+import com.health.openscale.core.data.WalkLog
 import com.health.openscale.core.model.MeasurementWithValues
 import com.health.openscale.core.service.DerivedValuesCalculator
+import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LogManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -108,6 +113,23 @@ class DatabaseRepository @Inject constructor(
 
     fun observeHasReading(userId: Int, start: Long, end: Long): Flow<Boolean> =
         measurementDao.observeHasReading(userId, start, end)
+
+    fun observeWalkLogs(userId: Int): Flow<List<WalkLog>> = database.walkLogDao().observe(userId)
+
+    fun observeHasWalkLog(userId: Int, epochDay: Long): Flow<Boolean> =
+        database.walkLogDao().observeHasEntry(userId, epochDay)
+
+    suspend fun saveWalkLog(userId: Int, date: LocalDate, minutes: Int) {
+        require(minutes in 0..WalkLog.MAX_MINUTES)
+        val zone = ZoneId.systemDefault()
+        require(!date.isAfter(LocalDate.now(zone)))
+        val weight = if (minutes == 0) null else measurementDao.latestWeightBefore(
+            userId, date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), MeasurementType.WEIGHT.identity,
+        )?.let { ConverterUtils.convertFloatValueUnit(it.value, it.unit, UnitType.KG).toDouble() }
+        database.walkLogDao().save(WalkLog(userId, date.toEpochDay(), minutes, WalkLog.estimateActiveKilojoules(minutes, weight)))
+    }
+
+    suspend fun deleteWalkLog(userId: Int, epochDay: Long) = database.walkLogDao().delete(userId, epochDay)
 
     fun getMeasurementsWithValuesForUser(userId: Int): Flow<List<MeasurementWithValues>> =
         measurementDao.getMeasurementsWithValuesForUser(userId)

@@ -48,6 +48,19 @@ Allow notifications there if Android asks. **Allow exact reminder time** opens
 Android's Alarms & reminders settings. Without that access, Android may deliver
 the notification after the scheduled time.
 
+### Daily walk log
+
+Open **Today → Walk log** or tap the separate silent 10:00 AM walk reminder.
+Log the day's walking minutes toward the 60-minute goal, or mark the day as
+skipped. Either answer clears the reminder. The walk log has its own reminder
+switch, a seven-day summary, and controls to add, edit, or delete past entries.
+Walk history is kept per profile in the openScale database backup.
+
+Estimated active energy uses the most recent weight on or before the entry date
+and assumes moderate walking on level ground (3.8 MET, minus 1 MET for rest).
+The estimate is unavailable when that profile has no eligible weight reading.
+[2024 Adult Compendium of Physical Activities](https://pacompendium.com/walking/)
+
 # Summary :clipboard:
 
 Monitor and track your weight, BMI, body fat, body water, muscle and other body metrics in an open source app that:

@@ -43,6 +43,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -347,6 +348,16 @@ fun OverviewScreen(
 
         selectedUserId != null && overviewState !is SharedViewModel.UiState.Loading -> {
             Column(modifier = Modifier.fillMaxSize()) {
+                if (!isDrillDown) {
+                    FilledTonalButton(
+                        onClick = { navController.navigate(Routes.WALK_LOG) { launchSingleTop = true } },
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.walk_log_title))
+                    }
+                }
                 when (val state = overviewState) {
                     is SharedViewModel.UiState.Success -> {
 

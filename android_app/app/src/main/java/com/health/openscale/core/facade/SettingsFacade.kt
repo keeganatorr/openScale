@@ -123,6 +123,7 @@ object SettingsPreferenceKeys {
     val REMINDER_HOUR = intPreferencesKey("reminder_hour")
     val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
     val REMINDER_DAYS = stringSetPreferencesKey("reminder_days")
+    val WALK_REMINDER_ENABLED = booleanPreferencesKey("walk_reminder_enabled")
 
     val BODY_FAT_FORMULA_OPTION   = stringPreferencesKey("body_fat_formula_option")
     val BODY_WATER_FORMULA_OPTION = stringPreferencesKey("body_water_formula_option")
@@ -287,6 +288,9 @@ interface SettingsFacade {
 
     val reminderDays: Flow<Set<String>>
     suspend fun setReminderDays(days: Set<String>)
+
+    val walkReminderEnabled: Flow<Boolean>
+    suspend fun setWalkReminderEnabled(enabled: Boolean)
 
     val selectedBodyFatFormula: Flow<BodyFatFormulaOption>
     suspend fun setSelectedBodyFatFormula(option: BodyFatFormulaOption)
@@ -980,6 +984,17 @@ class SettingsFacadeImpl @Inject constructor(
     }
 
     // --- Reminder Settings ---
+    override val walkReminderEnabled: Flow<Boolean> = observeSetting(
+        SettingsPreferenceKeys.WALK_REMINDER_ENABLED.name, true,
+    ).catch { exception ->
+        LogManager.e(TAG, "Error observing walkReminderEnabled", exception)
+        emit(false)
+    }
+
+    override suspend fun setWalkReminderEnabled(enabled: Boolean) {
+        saveSetting(SettingsPreferenceKeys.WALK_REMINDER_ENABLED.name, enabled)
+    }
+
     override val reminderEnabled: Flow<Boolean> = observeSetting(
         SettingsPreferenceKeys.REMINDER_ENABLED.name,
         true

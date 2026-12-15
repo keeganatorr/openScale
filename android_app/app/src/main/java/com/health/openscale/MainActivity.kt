@@ -17,6 +17,7 @@
  */
 package com.health.openscale
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -27,6 +28,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.health.openscale.core.facade.SettingsFacade
@@ -48,13 +51,17 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     companion object {
         private const val TAG = "MainActivity"
+        const val ACTION_OPEN_WALK_LOG = "com.health.openscale.action.OPEN_WALK_LOG"
     }
+
+    private var openWalkLog by mutableStateOf(false)
 
     @Inject
     lateinit var settingsFacade: SettingsFacade
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openWalkLog = savedInstanceState == null && intent.action == ACTION_OPEN_WALK_LOG
         enableEdgeToEdge()
 
         setContent {
@@ -97,8 +104,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                AppNavigation(sharedViewModel)
+                AppNavigation(sharedViewModel, openWalkLog) { openWalkLog = false }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == ACTION_OPEN_WALK_LOG) openWalkLog = true
     }
 }
