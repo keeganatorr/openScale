@@ -114,6 +114,8 @@ class SharedViewModelTest {
     @Test
     fun selectUser_updatesSelectedUser() {
         runBlocking {
+            // Let startup finish restoring the profile before testing a manual selection.
+            withTimeout(5_000) { vm.screenFlow("overview").first { it is SharedViewModel.UiState.Success } }
             repo.insertUser(user("Alice"))
             val idBob = repo.insertUser(user("Bob")).toInt()
 
@@ -121,7 +123,7 @@ class SharedViewModelTest {
 
             val selected = withTimeout(5_000) { vm.selectedUser.first { it?.id == idBob } }
             assertThat(selected?.name).isEqualTo("Bob")
-            assertThat(vm.selectedUserId.first { it == idBob }).isEqualTo(idBob)
+            assertThat(withTimeout(5_000) { vm.selectedUserId.first { it == idBob } }).isEqualTo(idBob)
         }
     }
 
