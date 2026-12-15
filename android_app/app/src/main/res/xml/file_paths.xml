@@ -12,4 +12,7 @@
     <cache-path
         name="camera"
         path="camera/" />
+    <cache-path
+        name="app_updates"
+        path="app-updates/" />
 </paths>

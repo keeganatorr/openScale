@@ -32,13 +32,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.health.openscale.core.facade.SettingsFacade
+import com.health.openscale.core.update.AppUpdates
 import com.health.openscale.core.utils.LogManager
 import com.health.openscale.ui.navigation.AppNavigation
+import com.health.openscale.ui.navigation.Routes
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.theme.OpenScaleTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 
 /**
@@ -52,16 +56,20 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val TAG = "MainActivity"
         const val ACTION_OPEN_WALK_LOG = "com.health.openscale.action.OPEN_WALK_LOG"
+        const val ACTION_OPEN_UPDATES = "com.health.openscale.action.OPEN_UPDATES"
     }
 
-    private var openWalkLog by mutableStateOf(false)
+    private var notificationRoute by mutableStateOf<String?>(null)
 
     @Inject
     lateinit var settingsFacade: SettingsFacade
 
+    @Inject
+    internal lateinit var appUpdates: AppUpdates
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        openWalkLog = savedInstanceState == null && intent.action == ACTION_OPEN_WALK_LOG
+        if (savedInstanceState == null) notificationRoute = routeFor(intent.action)
         enableEdgeToEdge()
 
         setContent {
@@ -104,14 +112,25 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                AppNavigation(sharedViewModel, openWalkLog) { openWalkLog = false }
+                AppNavigation(sharedViewModel, notificationRoute) { notificationRoute = null }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (AppUpdates.supported) lifecycleScope.launch { appUpdates.check() }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.action == ACTION_OPEN_WALK_LOG) openWalkLog = true
+        routeFor(intent.action)?.let { notificationRoute = it }
+    }
+
+    private fun routeFor(action: String?): String? = when (action) {
+        ACTION_OPEN_WALK_LOG -> Routes.WALK_LOG
+        ACTION_OPEN_UPDATES -> Routes.APP_UPDATES.takeIf { AppUpdates.supported }
+        else -> null
     }
 }

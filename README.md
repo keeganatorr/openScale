@@ -37,6 +37,19 @@ cd android_app
 Use a build number higher than the installed APK's version code for updates. The compact build
 shares the development package ID and signing key. Use the normal debug build for debugger access.
 
+### Tailnet app updates
+
+Install a debug build with the updater once. Open **Settings → App updates** while
+connected to Tailscale. The app checks on launch and periodically in the background.
+Use **Download and install** to fetch a newer build and approve the update in Android's
+installer. On first use, enable **Allow from this source** for openScale and return to
+the update screen. You can switch off automatic checks and still check manually.
+
+The updater uses the private Tailscale feed at `100.123.0.121:8768`. It verifies the
+download size, SHA-256, application ID, version, and signing certificate. The service
+reads `/manifest.json` and `/app.apk` from the same published build. Release, beta,
+and OSS builds keep the fork's offline configuration.
+
 ### Daily measurement reminder
 
 The reminder defaults to 10:00 AM in the phone's local time. It posts a silent

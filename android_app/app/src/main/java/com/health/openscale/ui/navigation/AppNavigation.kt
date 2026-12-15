@@ -122,7 +122,7 @@ import kotlin.time.Duration.Companion.milliseconds
  */
 @OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
 @Composable
-fun AppNavigation(sharedViewModel: SharedViewModel, openWalkLog: Boolean, onWalkLogOpened: () -> Unit) {
+fun AppNavigation(sharedViewModel: SharedViewModel, notificationRoute: String?, onNotificationOpened: () -> Unit) {
     val resources = LocalResources.current
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -137,10 +137,10 @@ fun AppNavigation(sharedViewModel: SharedViewModel, openWalkLog: Boolean, onWalk
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
 
-    LaunchedEffect(openWalkLog, currentRoute) {
-        if (openWalkLog && currentRoute != null) {
-            navController.navigate(Routes.WALK_LOG) { launchSingleTop = true }
-            onWalkLogOpened()
+    LaunchedEffect(notificationRoute, currentRoute) {
+        if (notificationRoute != null && currentRoute != null) {
+            navController.navigate(notificationRoute) { launchSingleTop = true }
+            onNotificationOpened()
         }
     }
 
@@ -306,6 +306,7 @@ fun AppNavigation(sharedViewModel: SharedViewModel, openWalkLog: Boolean, onWalk
                         val title = when {
                             currentRoute == Routes.WALK_LOG -> stringResource(R.string.walk_log_title)
                             currentRoute == Routes.WALK_WEIGHT_PROJECTION -> stringResource(R.string.walk_projection_title)
+                            currentRoute == Routes.APP_UPDATES -> stringResource(R.string.app_updates_title)
                             isInContextualSelectionMode -> topBarTitle
                             currentRoute in trendRoutes -> stringResource(R.string.redesign_trends)
                             currentRoute == Routes.TABLE -> stringResource(R.string.redesign_history)
@@ -320,7 +321,7 @@ fun AppNavigation(sharedViewModel: SharedViewModel, openWalkLog: Boolean, onWalk
                             overflow = TextOverflow.Ellipsis,
                         )
                         val visibleTopBarActions = when (currentRoute) {
-                            Routes.WALK_LOG, Routes.WALK_WEIGHT_PROJECTION -> emptyList()
+                            Routes.WALK_LOG, Routes.WALK_WEIGHT_PROJECTION, Routes.APP_UPDATES -> emptyList()
                             else -> topBarActions
                         }
                         visibleTopBarActions.forEach { action ->

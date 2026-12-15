@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.health.openscale.R
+import com.health.openscale.core.update.AppUpdates
 import com.health.openscale.ui.navigation.Routes
 import com.health.openscale.ui.shared.SharedViewModel
 
@@ -78,6 +80,8 @@ private val devicesAndData = listOf(
     Setting(R.string.settings_item_data_management, R.string.redesign_settings_data_hint, Icons.Filled.Storage, Routes.DATA_MANAGEMENT_SETTINGS),
     Setting(R.string.settings_item_about, R.string.redesign_settings_about_hint, Icons.Filled.Info, Routes.ABOUT_SETTINGS),
 )
+
+private val updates = Setting(R.string.app_updates_title, R.string.app_updates_summary, Icons.Filled.SystemUpdate, Routes.APP_UPDATES)
 
 @Composable
 fun SettingsScreen(
@@ -102,7 +106,8 @@ fun SettingsScreen(
                 .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            SettingsSection(R.string.redesign_devices_and_data, devicesAndData, selectedRoute, open)
+            val items = if (AppUpdates.supported) listOf(updates) + devicesAndData else devicesAndData
+            SettingsSection(R.string.redesign_devices_and_data, items, selectedRoute, open)
             SettingsSection(R.string.redesign_personalize, personalize, selectedRoute, open)
         }
     }

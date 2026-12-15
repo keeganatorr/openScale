@@ -53,6 +53,7 @@ import com.health.openscale.ui.screen.overview.OverviewScreen
 import com.health.openscale.ui.screen.settings.AboutScreen
 import com.health.openscale.ui.screen.settings.BluetoothDetailScreen
 import com.health.openscale.ui.screen.settings.BluetoothScreen
+import com.health.openscale.ui.screen.settings.AppUpdatesScreen
 import com.health.openscale.ui.screen.settings.BluetoothViewModel
 import com.health.openscale.ui.screen.settings.ChartSettingsScreen
 import com.health.openscale.ui.screen.settings.DataManagementSettingsScreen
@@ -301,6 +302,7 @@ private val settingsCategoryRoutes = listOf(
     Routes.BLUETOOTH_SETTINGS,
     Routes.CHART_SETTINGS,
     Routes.DATA_MANAGEMENT_SETTINGS,
+    Routes.APP_UPDATES,
     Routes.ABOUT_SETTINGS,
 )
 
@@ -334,6 +336,7 @@ private fun SettingsCategoryScreen(
         )
         Routes.CHART_SETTINGS -> ChartSettingsScreen(sharedViewModel = sharedViewModel)
         Routes.DATA_MANAGEMENT_SETTINGS -> DataManagementSettingsScreen(settingsViewModel = settingsViewModel)
+        Routes.APP_UPDATES -> AppUpdatesScreen()
         Routes.ABOUT_SETTINGS -> AboutScreen(
             navController = navController,
             sharedViewModel = sharedViewModel
